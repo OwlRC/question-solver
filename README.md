@@ -17,6 +17,10 @@ A single-file mobile web app. Point your phone's camera at a question and it rea
 2. Tap **Settings** and paste an Anthropic API key from [console.anthropic.com](https://console.anthropic.com). Set a monthly spend limit there too.
 3. Allow camera access. Use **Add to Home Screen** to open it like an app.
 
+## Zoom
+
+Pinch the camera view, tap **1× / 2× / 3×**, or drag the slider. The app uses the phone's hardware camera zoom when the browser supports it (Chrome on Android), and a digital crop otherwise. Whatever you see in the viewfinder is exactly what gets sent to Claude. Your zoom level is remembered.
+
 ## Settings
 
 | Setting | What it does |

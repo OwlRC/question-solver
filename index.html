@@ -39,11 +39,11 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple
 .app{height:100%;display:grid;grid-template-rows:minmax(220px,42svh) minmax(0,1fr) auto}
 
 /* viewfinder */
-.vf{position:relative;background:var(--vf);overflow:hidden;padding-top:env(safe-area-inset-top,0px)}
-.vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vf{position:relative;background:var(--vf);overflow:hidden;padding-top:env(safe-area-inset-top,0px);touch-action:none}
+.vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%}
 .vf .idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#c9cfd9;padding:24px}
 .vf .idle strong{display:block;font:700 22px/1.2 "Inter Tight",Inter,sans-serif;color:#fff;margin-bottom:6px}
-.frame{position:absolute;inset:calc(64px + env(safe-area-inset-top,0px)) 7% 32px;pointer-events:none}
+.frame{position:absolute;inset:calc(64px + env(safe-area-inset-top,0px)) 7% 82px;pointer-events:none}
 .frame i{position:absolute;width:34px;height:34px;border:3px solid rgba(255,255,255,.9)}
 .frame i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-top-left-radius:10px}
 .frame i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-top-right-radius:10px}
@@ -61,6 +61,12 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple
 @keyframes pulse{50%{opacity:.3}}
 .meter{position:absolute;left:12px;right:12px;bottom:12px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
 .meter b{display:block;height:100%;width:0;background:#fff;border-radius:3px;transition:width .3s}
+.zoom{position:absolute;left:12px;right:12px;bottom:26px;display:flex;align-items:center;gap:6px}
+#zPresets{display:flex;gap:6px;flex:none}
+.zbtn{flex:none;min-width:44px;height:44px;border-radius:999px;border:0;background:rgba(14,17,22,.72);color:#fff;font:600 14px Inter,sans-serif;cursor:pointer;font-variant-numeric:tabular-nums}
+.zbtn.on{background:#fff;color:#0e1116}
+.zoom input[type=range]{flex:1;height:44px;accent-color:#fff;margin:0 4px}
+.zval{flex:none;min-width:52px;text-align:center;background:rgba(14,17,22,.72);color:#fff;border-radius:999px;padding:6px 8px;font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums}
 .count{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:rgba(14,17,22,.78);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums}
 
 /* answer area */
@@ -130,6 +136,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <div class="frame"><i></i><i></i><i></i><i></i></div>
     <div class="pill" id="pill" data-s="idle"><span class="dot"></span><span id="pillText">Camera off</span></div>
     <div class="count" id="count" title="Questions solved this session">0 solved</div>
+    <div class="zoom hidden" id="zoomBar">
+      <div id="zPresets"></div>
+      <input type="range" id="zoom" min="1" max="4" step="0.1" value="1" aria-label="Zoom">
+      <span class="zval" id="zVal">1.0×</span>
+    </div>
     <div class="meter" aria-hidden="true"><b id="meter"></b></div>
   </section>
 
@@ -237,6 +248,7 @@ const sctx = small.getContext('2d', { willReadFrequently: true });
 const big = document.createElement('canvas');
 
 let stream = null, timer = null, wakeLock = null;
+let zoom = store.get('zoom', 1), zMin = 1, zMax = 4, hwZoom = false, track = null;
 let prev = null, lastSent = null, steady = 0, busy = false, cooldownUntil = 0;
 let history = [], current = null, solved = 0, aborter = null;
 
@@ -305,8 +317,16 @@ function similar(a, b){
   return inter / (A.size + B.size - inter) > 0.8;
 }
 
+// The part of the camera frame visible in the viewfinder (object-fit: cover + digital zoom)
+function region(){
+  const w = video.videoWidth, h = video.videoHeight, W = video.clientWidth || w, H = video.clientHeight || h;
+  const s = Math.max(W / w, H / h), dz = hwZoom ? 1 : zoom;
+  const sw = Math.min(w, W / s / dz), sh = Math.min(h, H / s / dz);
+  return { sx: (w - sw) / 2, sy: (h - sh) / 2, sw, sh };
+}
 function grabSmall(){
-  sctx.drawImage(video, 0, 0, small.width, small.height);
+  const r = region();
+  sctx.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, small.width, small.height);
   const d = sctx.getImageData(0, 0, small.width, small.height).data;
   const g = new Float32Array(small.width * small.height); let sum = 0;
   for (let i = 0, j = 0; i < d.length; i += 4, j++){ const v = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114; g[j] = v; sum += v; }
@@ -335,9 +355,9 @@ function tick(){
 }
 
 function frameBase64(){
-  const w = video.videoWidth, h = video.videoHeight, scale = Math.min(1, 1568 / Math.max(w, h));
-  big.width = Math.round(w * scale); big.height = Math.round(h * scale);
-  big.getContext('2d').drawImage(video, 0, 0, big.width, big.height);
+  const r = region(), scale = Math.min(1, 1568 / Math.max(r.sw, r.sh));
+  big.width = Math.round(r.sw * scale); big.height = Math.round(r.sh * scale);
+  big.getContext('2d').drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, big.width, big.height);
   return big.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
 
@@ -400,6 +420,33 @@ async function solve(manual, imageB64){
   }
 }
 
+function setupZoom(){
+  track = stream.getVideoTracks()[0];
+  let caps = {};
+  try{ caps = track.getCapabilities ? track.getCapabilities() : {}; }catch(e){}
+  if (caps.zoom && caps.zoom.max > caps.zoom.min){
+    hwZoom = true; zMin = caps.zoom.min || 1; zMax = Math.min(caps.zoom.max, 10);
+  } else { hwZoom = false; zMin = 1; zMax = 4; }
+  const z = $('zoom'); z.min = zMin; z.max = zMax;
+  $('zPresets').innerHTML = [1, 2, 3, 5].filter(v => v >= zMin && v <= zMax).map(v => `<button class="zbtn" type="button" data-z="${v}">${v}×</button>`).join('');
+  $('zoomBar').classList.remove('hidden');
+  setZoom(zoom);
+}
+let zPending = null;
+function setZoom(v){
+  zoom = Math.round(Math.max(zMin, Math.min(zMax, +v || 1)) * 10) / 10;
+  $('zoom').value = zoom; $('zVal').textContent = zoom.toFixed(1) + '×';
+  for (const b of $('zPresets').children) b.classList.toggle('on', Math.abs(+b.dataset.z - zoom) < 0.05);
+  store.set('zoom', zoom);
+  prev = null; steady = 0;
+  if (hwZoom && track){
+    video.style.transform = '';
+    if (!zPending) zPending = requestAnimationFrame(() => { zPending = null; track.applyConstraints({ advanced: [{ zoom }] }).catch(() => {}); });
+  } else {
+    video.style.transform = zoom > 1 ? `scale(${zoom})` : '';
+  }
+}
+
 async function keepAwake(){ try{ if ('wakeLock' in navigator && stream) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
 
 async function start(auto){
@@ -414,6 +461,7 @@ async function start(auto){
     return;
   }
   video.srcObject = stream; await video.play().catch(() => {});
+  setupZoom();
   $('idle').classList.add('hidden');
   $('startBtn').textContent = 'Pause'; $('startBtn').classList.add('on');
   $('snapBtn').disabled = false;
@@ -426,7 +474,8 @@ function stop(){
   clearInterval(timer); timer = null;
   if (aborter) aborter.abort();
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; video.srcObject = null;
+  stream = null; video.srcObject = null; track = null; video.style.transform = '';
+  $('zoomBar').classList.add('hidden');
   try{ wakeLock?.release(); }catch(e){} wakeLock = null;
   $('idle').classList.remove('hidden');
   $('startBtn').textContent = 'Start'; $('startBtn').classList.remove('on');
@@ -444,6 +493,13 @@ function closeSettings(){ $('modal').classList.remove('open'); }
 $('startBtn').addEventListener('click', () => stream ? stop() : start(false));
 $('snapBtn').addEventListener('click', () => { if (stream) solve(true); });
 $('setBtn').addEventListener('click', openSettings);
+$('zoom').addEventListener('input', e => setZoom(e.target.value));
+$('zPresets').addEventListener('click', e => { const b = e.target.closest('.zbtn'); if (b) setZoom(b.dataset.z); });
+let pinch = null;
+const tdist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+vf.addEventListener('touchstart', e => { if (stream && e.touches.length === 2) pinch = { d: tdist(e.touches), z: zoom }; }, { passive: true });
+vf.addEventListener('touchmove', e => { if (pinch && e.touches.length === 2){ e.preventDefault(); setZoom(pinch.z * tdist(e.touches) / pinch.d); } }, { passive: false });
+vf.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
 $('sens').addEventListener('input', e => { $('sensVal').textContent = e.target.value; });
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSettings(); });
 $('saveBtn').addEventListener('click', () => {
