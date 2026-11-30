@@ -124,6 +124,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
 .toggle input{width:24px;height:24px;accent-color:var(--accent)}
 .panel .btn{width:100%;margin-top:6px}
+.remote{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px}
+.remote h3{font:700 17px "Inter Tight",Inter,sans-serif;margin:0 0 6px}
+.remote p{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.keyline{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-top:1px solid var(--line)}
+.keyline b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+.remote .btn.learning{background:var(--accent);border-color:var(--accent);color:#fff}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){.vf.flash::after,.pill[data-s=solve] .dot{animation:none}.meter b{transition:none}}
 @media (min-width:900px){.app{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.vf{grid-row:1;grid-column:1}.sheet{grid-row:1;grid-column:2}.bar{grid-row:2;grid-column:1/3}}
@@ -222,6 +228,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <div class="field">
       <div class="toggle"><label for="vib">Vibrate when an answer arrives</label><input type="checkbox" id="vib" checked></div>
     </div>
+    <div class="remote">
+      <h3>Bluetooth remote</h3>
+      <p>Pair the remote with your phone in Bluetooth settings first. Then tap <b>Set remote button</b> and press the button on your remote. Enter, Space, page-turner and media keys work without setup.</p>
+      <button class="btn" id="learnBtn" type="button">Set remote button</button>
+      <div class="keyline"><span>Remote button</span><b id="learned">Not set</b></div>
+      <div class="keyline"><span>Last key received</span><b id="lastKey">None yet</b></div>
+      <div class="toggle"><label for="mediaT">Listen for media buttons (play/pause, next)</label><input type="checkbox" id="mediaT"></div>
+      <small style="display:block;color:var(--muted);font-size:13px">Turn on if your remote controls music. The app plays silent audio so the phone sends media buttons to it. May pause your music.</small>
+    </div>
     <div class="field">
       <div class="toggle"><label for="dbgT">Show detection numbers</label><input type="checkbox" id="dbgT"></div>
       <small>Shows how much the view moved and changed. Handy for tuning sensitivity.</small>
@@ -246,7 +261,9 @@ const cfg = {
   sens: store.get('sens', 5),
   vib: store.get('vib', true),
   autostart: store.get('autostart', true),
-  dbg: store.get('dbg', false)
+  dbg: store.get('dbg', false),
+  remoteKey: store.get('remoteKey', ''),
+  media: store.get('media', false)
 };
 
 const video = $('video'), vf = $('vf');
@@ -547,16 +564,74 @@ function stop(){
   setStatus('idle', 'Camera off'); setMeter(0);
 }
 
+// ---- Bluetooth remote ----
+const DEFAULT_KEYS = ['Enter', 'NumpadEnter', 'Space', ' ', 'AudioVolumeUp', 'AudioVolumeDown', 'VolumeUp', 'VolumeDown',
+  'MediaPlayPause', 'MediaPlay', 'MediaTrackNext', 'MediaTrackPrevious', 'PageDown', 'PageUp', 'ArrowRight', 'ArrowDown', 'Camera'];
+let learning = false, lastRemote = 0;
+const keyName = e => (e.code && e.code !== 'Unidentified' ? e.code : '') || (e.key && e.key !== 'Unidentified' ? e.key : '') || ('keyCode ' + e.keyCode);
+function startLearning(){ learning = true; $('learnBtn').textContent = 'Press the remote button now…'; $('learnBtn').classList.add('learning'); }
+function stopLearning(){ learning = false; $('learnBtn').textContent = 'Set remote button'; $('learnBtn').classList.remove('learning'); }
+function remoteFire(src){
+  const now = Date.now(); if (now - lastRemote < 800) return; lastRemote = now;
+  if (!stream){ start(false); return; }
+  setStatus('solve', 'Remote pressed');
+  solve(true);
+}
+document.addEventListener('keydown', e => {
+  const name = keyName(e);
+  $('lastKey').textContent = name + (e.key && e.key !== name ? ` (${e.key})` : '');
+  if (learning){
+    e.preventDefault(); cfg.remoteKey = name; store.set('remoteKey', name);
+    $('learned').textContent = name; stopLearning(); return;
+  }
+  const tag = (e.target && e.target.tagName) || '';
+  if ($('modal').classList.contains('open') || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  const match = (cfg.remoteKey && (name === cfg.remoteKey || e.key === cfg.remoteKey)) || DEFAULT_KEYS.includes(e.code) || DEFAULT_KEYS.includes(e.key);
+  if (!match) return;
+  e.preventDefault();
+  if (!e.repeat) remoteFire('key:' + name);
+}, true);
+
+// Media buttons: needs the page to be playing (silent) audio to receive them
+let silent = null;
+function silentWav(){
+  const sr = 8000, n = sr * 10, b = new ArrayBuffer(44 + n), v = new DataView(b);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }));
+}
+function enableMedia(){
+  if (!('mediaSession' in navigator)) return;
+  if (!silent){ silent = new Audio(silentWav()); silent.loop = true; }
+  silent.play().catch(() => {});
+  try{ navigator.mediaSession.metadata = new MediaMetadata({ title: 'Question Solver', artist: 'Remote ready' }); }catch(e){}
+  for (const a of ['play', 'pause', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward', 'stop']){
+    try{ navigator.mediaSession.setActionHandler(a, () => { $('lastKey').textContent = 'media: ' + a; if (silent) silent.play().catch(() => {}); remoteFire('media:' + a); }); }catch(e){}
+  }
+  try{ navigator.mediaSession.playbackState = 'playing'; }catch(e){}
+}
+function disableMedia(){
+  if (silent){ silent.pause(); }
+  if ('mediaSession' in navigator) for (const a of ['play', 'pause', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward', 'stop']){ try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){} }
+}
+
 function openSettings(){
   $('key').value = cfg.key; $('model').value = cfg.model; $('auto').checked = cfg.auto;
-  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart; $('dbgT').checked = cfg.dbg;
+  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart; $('dbgT').checked = cfg.dbg; $('mediaT').checked = cfg.media; $('learned').textContent = cfg.remoteKey || 'Not set';
   $('modal').classList.add('open'); if (!cfg.key) setTimeout(() => $('key').focus(), 50);
 }
-function closeSettings(){ $('modal').classList.remove('open'); }
+function closeSettings(){ $('modal').classList.remove('open'); stopLearning(); }
 
 $('startBtn').addEventListener('click', () => stream ? stop() : start(false));
 $('snapBtn').addEventListener('click', () => { if (stream) solve(true); });
 $('setBtn').addEventListener('click', openSettings);
+$('learnBtn').addEventListener('click', () => learning ? stopLearning() : startLearning());
+// keep focus off buttons so Enter/Space from a remote never "clicks" Pause by accident
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.closest('#modal')) b.blur(); });
+// media playback needs a tap first on some phones
+document.addEventListener('pointerdown', () => { if (cfg.media && silent && silent.paused) silent.play().catch(() => {}); }, true);
 $('zoom').addEventListener('input', e => setZoom(e.target.value));
 $('zPresets').addEventListener('click', e => { const b = e.target.closest('.zbtn'); if (b) setZoom(b.dataset.z); });
 let pinch = null;
@@ -568,11 +643,12 @@ $('sens').addEventListener('input', e => { $('sensVal').textContent = e.target.v
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSettings(); });
 $('saveBtn').addEventListener('click', () => {
   cfg.key = $('key').value.trim(); cfg.model = $('model').value; cfg.auto = $('auto').checked;
-  cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked; cfg.dbg = $('dbgT').checked;
+  cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked; cfg.dbg = $('dbgT').checked; cfg.media = $('mediaT').checked;
   $('dbg').classList.toggle('hidden', !cfg.dbg);
   for (const k of Object.keys(cfg)) store.set(k, cfg[k]);
   closeSettings();
   if (cfg.key && !stream && $('card').classList.contains('err')){ $('card').classList.remove('err'); }
+  if (cfg.media) enableMedia(); else disableMedia();
   if (cfg.key && cfg.autostart && !stream) start();
 });
 $('clearBtn').addEventListener('click', () => { history = current ? [current] : []; renderHistory(); closeSettings(); });
@@ -592,6 +668,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
 $('dbg').classList.toggle('hidden', !cfg.dbg);
+if (cfg.media) enableMedia();
 if (!cfg.key) setTimeout(openSettings, 300);
 else if (cfg.autostart && window.isSecureContext && navigator.mediaDevices?.getUserMedia){
   setStatus('steady', 'Starting camera…');

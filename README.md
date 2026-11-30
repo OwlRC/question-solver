@@ -21,6 +21,17 @@ A single-file mobile web app. Point your phone's camera at a question and it rea
 
 Pinch the camera view, tap **1× / 2× / 3×**, or drag the slider. The app uses the phone's hardware camera zoom when the browser supports it (Chrome on Android), and a digital crop otherwise. Whatever you see in the viewfinder is exactly what gets sent to Claude. Your zoom level is remembered.
 
+## Bluetooth remote
+
+Press a button on a paired Bluetooth remote to **Solve** (or to start the camera if it's off).
+
+- **Works with no setup:** Enter, Space, Page Up/Down, arrow keys, and Volume Up/Down *if the browser passes them to the page*.
+- **Set remote button:** in Settings, tap it and press your remote's button. The app learns whatever key it sends.
+- **Last key received:** shows what the page just got, so you can check whether the remote reaches the browser at all.
+- **Media buttons (optional):** for remotes that send play/pause or next. The app plays silent audio so the phone routes those buttons to it.
+
+Most camera-shutter remotes send **Volume Up** from their iOS button, and mobile browsers usually keep volume keys for the system. If yours has an **Android** button, that one normally sends **Enter**, which works.
+
 ## Settings
 
 | Setting | What it does |
