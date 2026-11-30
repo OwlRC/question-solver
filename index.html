@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Question Solver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+/* VOICE everyday study tool, calm and quick to read on a phone
+   IDEA a document scanner: live viewfinder on top, the answer slip slides up below
+   PICTURE the live camera with corner brackets and a steadiness meter
+   COLOUR night ink viewfinder, white answer slip, one signal red-orange accent
+   TYPE Inter Tight for answers and titles, Inter for text
+   LAYOUT one screen: viewfinder ~42% top, scrolling answer card, thumb bar at bottom */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f3f4f6,#0b0d11);
+  --card:light-dark(#ffffff,#161a21);
+  --ink:light-dark(#12151b,#eef0f4);
+  --muted:light-dark(#5b6270,#9aa2b1);
+  --line:light-dark(#e3e6eb,#262c36);
+  --vf:#0e1116;
+  --accent:#ff5a36;
+  --ok:#1f9d55;
+  --warn:#d97706;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+.app{height:100%;display:grid;grid-template-rows:minmax(220px,42svh) minmax(0,1fr) auto}
+
+/* viewfinder */
+.vf{position:relative;background:var(--vf);overflow:hidden;padding-top:env(safe-area-inset-top,0px)}
+.vf video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.vf .idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#c9cfd9;padding:24px}
+.vf .idle strong{display:block;font:700 22px/1.2 "Inter Tight",Inter,sans-serif;color:#fff;margin-bottom:6px}
+.frame{position:absolute;inset:calc(64px + env(safe-area-inset-top,0px)) 7% 32px;pointer-events:none}
+.frame i{position:absolute;width:34px;height:34px;border:3px solid rgba(255,255,255,.9)}
+.frame i:nth-child(1){top:0;left:0;border-right:0;border-bottom:0;border-top-left-radius:10px}
+.frame i:nth-child(2){top:0;right:0;border-left:0;border-bottom:0;border-top-right-radius:10px}
+.frame i:nth-child(3){bottom:0;left:0;border-right:0;border-top:0;border-bottom-left-radius:10px}
+.frame i:nth-child(4){bottom:0;right:0;border-left:0;border-top:0;border-bottom-right-radius:10px}
+.vf.solving .frame i{border-color:var(--accent)}
+.vf.flash::after{content:"";position:absolute;inset:0;background:#fff;animation:fl .35s ease-out forwards}
+@keyframes fl{from{opacity:.55}to{opacity:0}}
+.pill{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;background:rgba(14,17,22,.78);color:#fff;border-radius:999px;padding:7px 14px 7px 11px;font-size:14px;font-weight:500;backdrop-filter:blur(6px)}
+.dot{width:10px;height:10px;border-radius:50%;background:#7b8494;flex:none}
+.pill[data-s=watch] .dot{background:var(--ok)}
+.pill[data-s=steady] .dot{background:var(--warn)}
+.pill[data-s=solve] .dot{background:var(--accent);animation:pulse 1s infinite}
+.pill[data-s=err] .dot{background:#e11d48}
+@keyframes pulse{50%{opacity:.3}}
+.meter{position:absolute;left:12px;right:12px;bottom:12px;height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
+.meter b{display:block;height:100%;width:0;background:#fff;border-radius:3px;transition:width .3s}
+.count{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:rgba(14,17,22,.78);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums}
+
+/* answer area */
+.sheet{overflow-y:auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 20px;-webkit-overflow-scrolling:touch}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 16px;max-width:760px;margin:0 auto}
+.q{font-size:14px;color:var(--muted);margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.q summary{cursor:pointer;font-weight:600;color:var(--ink);list-style:none}
+.q summary::-webkit-details-marker{display:none}
+.q summary::after{content:" ▾";color:var(--muted)}
+.lab{font-size:13px;font-weight:600;color:var(--muted);margin:0 0 4px}
+.ans{font:700 clamp(24px,6.5vw,34px)/1.15 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 14px;overflow-wrap:anywhere}
+.ans.small{font-size:22px}
+.conf{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;margin:0 0 14px;background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
+.conf.medium{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.conf.low{background:color-mix(in srgb,#e11d48 14%,transparent);color:#e11d48}
+.exp{border-top:1px solid var(--line);padding-top:14px}
+.exp .body{font-size:16px;line-height:1.6;overflow-wrap:anywhere}
+.exp .body p{margin:0 0 10px}
+.exp .body ol,.exp .body ul{margin:0 0 10px;padding-left:22px}
+.exp .body li{margin-bottom:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
+.chip:active{transform:scale(.97)}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.empty strong{display:block;color:var(--ink);font:700 20px/1.25 "Inter Tight",Inter,sans-serif;margin-bottom:8px}
+.empty ol{text-align:left;display:inline-block;margin:6px 0 0;padding-left:20px}
+.hist{max-width:760px;margin:16px auto 0}
+.hist h2{font:600 15px "Inter Tight",Inter,sans-serif;margin:0 0 8px;color:var(--muted)}
+.hitem{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;color:var(--ink);font:inherit;cursor:pointer}
+.hitem .ha{font-weight:600}
+.hitem .hq{font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.err{background:color-mix(in srgb,#e11d48 10%,var(--card));border-color:color-mix(in srgb,#e11d48 35%,var(--line))}
+
+/* bottom bar */
+.bar{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px;align-items:center;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+.btn{min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;padding:0 8px}
+.btn.main{background:var(--accent);border-color:var(--accent);color:#fff;font-size:17px}
+.btn.main.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.45}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.btn svg{width:20px;height:20px}
+
+/* settings */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.modal.open{display:flex}
+.panel{background:var(--card);color:var(--ink);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));max-height:88svh;overflow-y:auto}
+.panel h2{font:700 24px/1.1 "Inter Tight",Inter,sans-serif;margin:0 0 14px}
+.field{margin-bottom:16px}
+.field label{display:block;font-weight:600;font-size:15px;margin-bottom:6px}
+.field small{display:block;color:var(--muted);font-size:13px;margin-top:6px}
+.field input[type=password],.field input[type=text],.field select{width:100%;min-height:48px;font:16px Inter,sans-serif;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.field input[type=range]{width:100%;accent-color:var(--accent);min-height:36px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
+.toggle input{width:24px;height:24px;accent-color:var(--accent)}
+.panel .btn{width:100%;margin-top:6px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){.vf.flash::after,.pill[data-s=solve] .dot{animation:none}.meter b{transition:none}}
+@media (min-width:900px){.app{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.vf{grid-row:1;grid-column:1}.sheet{grid-row:1;grid-column:2}.bar{grid-row:2;grid-column:1/3}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="vf" id="vf">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="idle" id="idle"><div><strong>Point at a question</strong>Tap <b>Start</b>, hold your phone steady over the question, and the answer shows up below.</div></div>
+    <div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="pill" id="pill" data-s="idle"><span class="dot"></span><span id="pillText">Camera off</span></div>
+    <div class="count" id="count" title="Questions solved this session">0 solved</div>
+    <div class="meter" aria-hidden="true"><b id="meter"></b></div>
+  </section>
+
+  <main class="sheet" id="sheet">
+    <div class="card" id="card">
+      <div class="empty" id="empty">
+        <strong>Ready when you are</strong>
+        <ol>
+          <li>Open <b>Settings</b> and paste your Anthropic API key (one time).</li>
+          <li>Tap <b>Start</b> and aim at the question.</li>
+          <li>Hold still for a second. A new question is solved automatically.</li>
+        </ol>
+      </div>
+      <div id="result" class="hidden">
+        <details class="q" id="qBox"><summary>Question</summary><div id="qText"></div></details>
+        <p class="lab">Answer</p>
+        <p class="ans" id="ansText"></p>
+        <span class="conf" id="conf"></span>
+        <div class="exp">
+          <p class="lab">Explanation</p>
+          <div class="body" id="expText"></div>
+        </div>
+        <div class="row">
+          <button class="chip" id="copyBtn" type="button">Copy</button>
+          <button class="chip" id="redoBtn" type="button">Solve again</button>
+        </div>
+      </div>
+    </div>
+    <div class="hist hidden" id="hist">
+      <h2>Earlier this session</h2>
+      <div id="histList"></div>
+    </div>
+  </main>
+
+  <nav class="bar">
+    <button class="btn" id="setBtn" type="button" aria-label="Settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      Settings
+    </button>
+    <button class="btn main" id="startBtn" type="button">Start</button>
+    <button class="btn" id="snapBtn" type="button" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      Solve
+    </button>
+  </nav>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="panel">
+    <h2 id="setTitle">Settings</h2>
+    <div class="field">
+      <label for="key">Anthropic API key</label>
+      <input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+      <small>Saved only in this browser on this phone. Get one at console.anthropic.com and set a monthly spend limit there.</small>
+    </div>
+    <div class="field">
+      <label for="model">Model</label>
+      <select id="model">
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (balanced)</option>
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest, cheapest)</option>
+        <option value="claude-opus-5-5">Claude Opus 5.5 (hardest problems)</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="toggle"><label for="autostart">Start camera when the app opens</label><input type="checkbox" id="autostart" checked></div>
+      <small>Needs camera permission allowed for this site. If your phone asks again, tap Allow or tap Start.</small>
+    </div>
+    <div class="field">
+      <div class="toggle"><label for="auto">Auto-solve new questions</label><input type="checkbox" id="auto" checked></div>
+      <small>Off = only solves when you tap Solve.</small>
+    </div>
+    <div class="field">
+      <label for="sens">Change sensitivity: <span id="sensVal"></span></label>
+      <input type="range" id="sens" min="1" max="10" step="1" value="5">
+      <small>Higher = reacts to smaller changes on the page. Lower it if it re-solves the same question.</small>
+    </div>
+    <div class="field">
+      <div class="toggle"><label for="vib">Vibrate when an answer arrives</label><input type="checkbox" id="vib" checked></div>
+    </div>
+    <button class="btn main" id="saveBtn" type="button">Save</button>
+    <button class="btn" id="clearBtn" type="button">Clear history</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('qs_'+k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('qs_'+k, JSON.stringify(v)); }catch(e){} }
+};
+
+const cfg = {
+  key: store.get('key', ''),
+  model: store.get('model', 'claude-sonnet-5-5'),
+  auto: store.get('auto', true),
+  sens: store.get('sens', 5),
+  vib: store.get('vib', true),
+  autostart: store.get('autostart', true)
+};
+
+const video = $('video'), vf = $('vf');
+const small = document.createElement('canvas'); small.width = 96; small.height = 72;
+const sctx = small.getContext('2d', { willReadFrequently: true });
+const big = document.createElement('canvas');
+
+let stream = null, timer = null, wakeLock = null;
+let prev = null, lastSent = null, steady = 0, busy = false, cooldownUntil = 0;
+let history = [], current = null, solved = 0, aborter = null;
+
+const SAMPLE_MS = 400, STEADY_NEEDED = 3;
+const SYSTEM = `You look at a photo taken with a phone camera of a screen, worksheet, book or whiteboard.
+Find the main question in the image. If several are visible, pick the most prominent or centered one. If it has multiple parts, answer every part.
+Solve it carefully and correctly.
+Reply with ONLY a JSON object, no code fences, in this exact shape:
+{"found": true, "question": "the question as written, including any answer choices", "answer": "the final answer, short and direct. For multiple choice give the letter and the option text", "explanation": "a clear step-by-step explanation a student can learn from, 2 to 8 short steps or sentences. Put each step on its own line starting with '1.', '2.' etc. Use $...$ for math", "confidence": "high"}
+confidence is "high", "medium" or "low".
+If there is no readable question in the image, reply {"found": false, "question": "", "answer": "", "explanation": "", "confidence": "low"}.`;
+
+function setStatus(s, text){ $('pill').dataset.s = s; $('pillText').textContent = text; }
+function setMeter(p){ $('meter').style.width = Math.max(0, Math.min(100, p)) + '%'; }
+function thresholds(){ const s = cfg.sens; return { still: 4 + (10 - s) * 0.6, change: 26 - s * 2 }; }
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function inline(s){ return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'); }
+function renderExp(text){
+  const lines = String(text || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+  let html = '', list = null;
+  for (const l of lines){
+    const m = l.match(/^(\d+)[.)]\s+(.*)$/), b = l.match(/^[-*•]\s+(.*)$/);
+    if (m){ if (list !== 'ol'){ if (list) html += `</${list}>`; html += '<ol>'; list = 'ol'; } html += `<li>${inline(m[2])}</li>`; }
+    else if (b){ if (list !== 'ul'){ if (list) html += `</${list}>`; html += '<ul>'; list = 'ul'; } html += `<li>${inline(b[1])}</li>`; }
+    else { if (list){ html += `</${list}>`; list = null; } html += `<p>${inline(l)}</p>`; }
+  }
+  if (list) html += `</${list}>`;
+  return html;
+}
+function math(el){
+  try{ if (window.renderMathInElement) renderMathInElement(el, { delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}], throwOnError:false }); }catch(e){}
+}
+
+function showResult(r){
+  current = r;
+  $('empty').classList.add('hidden');
+  $('result').classList.remove('hidden');
+  $('card').classList.remove('err');
+  $('qText').textContent = r.question || '';
+  $('qBox').classList.toggle('hidden', !r.question);
+  const a = $('ansText'); a.textContent = r.answer; a.classList.toggle('small', r.answer.length > 60);
+  const c = $('conf'), lvl = ['high','medium','low'].includes(r.confidence) ? r.confidence : 'medium';
+  c.className = 'conf ' + lvl; c.textContent = lvl === 'high' ? 'High confidence' : lvl === 'medium' ? 'Medium confidence, double-check' : 'Low confidence, verify this';
+  $('expText').innerHTML = renderExp(r.explanation);
+  math($('result'));
+  $('sheet').scrollTop = 0;
+}
+function showError(msg){
+  $('empty').classList.remove('hidden');
+  $('result').classList.add('hidden');
+  $('card').classList.add('err');
+  $('empty').innerHTML = '<strong>Something went wrong</strong>' + esc(msg);
+}
+function renderHistory(){
+  const older = history.slice(1);
+  $('hist').classList.toggle('hidden', !older.length);
+  $('histList').innerHTML = older.map((h, i) =>
+    `<button class="hitem" type="button" data-i="${i + 1}"><div class="ha">${esc(h.answer)}</div><div class="hq">${esc(h.question)}</div></button>`).join('');
+}
+
+function words(s){ return new Set(String(s).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 1)); }
+function similar(a, b){
+  const A = words(a), B = words(b); if (!A.size || !B.size) return false;
+  let inter = 0; for (const w of A) if (B.has(w)) inter++;
+  return inter / (A.size + B.size - inter) > 0.8;
+}
+
+function grabSmall(){
+  sctx.drawImage(video, 0, 0, small.width, small.height);
+  const d = sctx.getImageData(0, 0, small.width, small.height).data;
+  const g = new Float32Array(small.width * small.height); let sum = 0;
+  for (let i = 0, j = 0; i < d.length; i += 4, j++){ const v = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114; g[j] = v; sum += v; }
+  const mean = sum / g.length;
+  for (let j = 0; j < g.length; j++) g[j] -= mean;
+  return { g, mean };
+}
+function diff(a, b){ let t = 0; for (let j = 0; j < a.g.length; j++) t += Math.abs(a.g[j] - b.g[j]); return t / a.g.length; }
+
+function tick(){
+  if (!video.videoWidth || busy || document.hidden) return;
+  const cur = grabSmall();
+  if (cur.mean < 20){ setStatus('steady', 'Too dark'); steady = 0; setMeter(0); prev = cur; return; }
+  const th = thresholds();
+  const motion = prev ? diff(cur, prev) : 99;
+  prev = cur;
+  if (motion < th.still) steady++; else steady = 0;
+  const isNew = !lastSent || diff(cur, lastSent) > th.change;
+  if (!cfg.auto){ setStatus('watch', 'Tap Solve to answer'); setMeter(0); return; }
+  if (!isNew){ setStatus('watch', 'Watching for a new question'); setMeter(0); steady = Math.min(steady, STEADY_NEEDED); return; }
+  setMeter(steady / STEADY_NEEDED * 100);
+  if (steady < STEADY_NEEDED){ setStatus('steady', motion < th.still ? 'Hold steady…' : 'New page, hold steady'); return; }
+  if (Date.now() < cooldownUntil) return;
+  lastSent = cur; steady = 0;
+  solve(false);
+}
+
+function frameBase64(){
+  const w = video.videoWidth, h = video.videoHeight, scale = Math.min(1, 1568 / Math.max(w, h));
+  big.width = Math.round(w * scale); big.height = Math.round(h * scale);
+  big.getContext('2d').drawImage(video, 0, 0, big.width, big.height);
+  return big.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+
+function parseJSON(text){
+  const s = text.indexOf('{'), e = text.lastIndexOf('}');
+  if (s < 0 || e <= s) throw new Error('Claude did not return an answer in the expected format.');
+  return JSON.parse(text.slice(s, e + 1));
+}
+
+async function solve(manual, imageB64){
+  if (busy) return;
+  if (!cfg.key){ openSettings(); return; }
+  busy = true; vf.classList.add('solving', 'flash'); setTimeout(() => vf.classList.remove('flash'), 400);
+  setStatus('solve', 'Solving…'); setMeter(100);
+  const img = imageB64 || frameBase64();
+  if (manual && video.videoWidth) lastSent = grabSmall();
+  aborter = new AbortController();
+  try{
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: aborter.signal,
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': cfg.key,
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      },
+      body: JSON.stringify({
+        model: cfg.model, max_tokens: 2000, system: SYSTEM,
+        messages: [{ role: 'user', content: [
+          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: img } },
+          { type: 'text', text: 'Find and solve the question in this image. JSON only.' }
+        ]}]
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok){
+      const m = data?.error?.message || res.statusText;
+      if (res.status === 401) throw new Error('Your API key was rejected. Check it in Settings.');
+      if (res.status === 429) { cooldownUntil = Date.now() + 15000; throw new Error('Rate limited. Pausing 15 seconds. ' + m); }
+      if (res.status === 529) { cooldownUntil = Date.now() + 8000; throw new Error('Claude is busy right now. Retrying soon.'); }
+      throw new Error('API error ' + res.status + ': ' + m);
+    }
+    const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    const r = parseJSON(text);
+    if (!r.found || !r.answer){ setStatus('watch', 'No question found, aim again'); return; }
+    r.answer = String(r.answer); r.question = String(r.question || ''); r.explanation = String(r.explanation || '');
+    if (!manual && history.length && similar(r.question, history[0].question)){ setStatus('watch', 'Same question, already solved'); return; }
+    history.unshift(r); history = history.slice(0, 30);
+    solved++; $('count').textContent = solved + ' solved';
+    showResult(r); renderHistory();
+    if (cfg.vib && navigator.vibrate) navigator.vibrate(60);
+    setStatus('watch', 'Solved. Watching for the next one');
+  }catch(e){
+    if (e.name === 'AbortError') return;
+    showError(e.message || String(e)); setStatus('err', 'Error');
+    cooldownUntil = Math.max(cooldownUntil, Date.now() + 4000);
+  }finally{
+    busy = false; aborter = null; vf.classList.remove('solving'); setMeter(0);
+    cooldownUntil = Math.max(cooldownUntil, Date.now() + 1500);
+  }
+}
+
+async function keepAwake(){ try{ if ('wakeLock' in navigator && stream) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
+
+async function start(auto){
+  if (!window.isSecureContext){ showError('The camera only works over HTTPS. Open this page from its https:// address (for example GitHub Pages).'); return; }
+  if (!navigator.mediaDevices?.getUserMedia){ showError('This browser cannot open the camera. Try Chrome on Android or Safari on iPhone.'); return; }
+  if (!cfg.key){ openSettings(); return; }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  }catch(e){
+    if (auto){ setStatus('idle', 'Tap Start to turn on the camera'); return; }
+    showError(e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access for this site in your browser settings, then tap Start.' : 'Could not open the camera: ' + e.message);
+    return;
+  }
+  video.srcObject = stream; await video.play().catch(() => {});
+  $('idle').classList.add('hidden');
+  $('startBtn').textContent = 'Pause'; $('startBtn').classList.add('on');
+  $('snapBtn').disabled = false;
+  prev = null; lastSent = null; steady = 0;
+  setStatus('watch', 'Watching for a question');
+  timer = setInterval(tick, SAMPLE_MS);
+  keepAwake();
+}
+function stop(){
+  clearInterval(timer); timer = null;
+  if (aborter) aborter.abort();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; video.srcObject = null;
+  try{ wakeLock?.release(); }catch(e){} wakeLock = null;
+  $('idle').classList.remove('hidden');
+  $('startBtn').textContent = 'Start'; $('startBtn').classList.remove('on');
+  $('snapBtn').disabled = true;
+  setStatus('idle', 'Camera off'); setMeter(0);
+}
+
+function openSettings(){
+  $('key').value = cfg.key; $('model').value = cfg.model; $('auto').checked = cfg.auto;
+  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart;
+  $('modal').classList.add('open'); if (!cfg.key) setTimeout(() => $('key').focus(), 50);
+}
+function closeSettings(){ $('modal').classList.remove('open'); }
+
+$('startBtn').addEventListener('click', () => stream ? stop() : start(false));
+$('snapBtn').addEventListener('click', () => { if (stream) solve(true); });
+$('setBtn').addEventListener('click', openSettings);
+$('sens').addEventListener('input', e => { $('sensVal').textContent = e.target.value; });
+$('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSettings(); });
+$('saveBtn').addEventListener('click', () => {
+  cfg.key = $('key').value.trim(); cfg.model = $('model').value; cfg.auto = $('auto').checked;
+  cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked;
+  for (const k of Object.keys(cfg)) store.set(k, cfg[k]);
+  closeSettings();
+  if (cfg.key && !stream && $('card').classList.contains('err')){ $('card').classList.remove('err'); }
+  if (cfg.key && cfg.autostart && !stream) start();
+});
+$('clearBtn').addEventListener('click', () => { history = current ? [current] : []; renderHistory(); closeSettings(); });
+$('copyBtn').addEventListener('click', async () => {
+  if (!current) return;
+  const t = `Question: ${current.question}\n\nAnswer: ${current.answer}\n\nExplanation:\n${current.explanation}`;
+  try{ await navigator.clipboard.writeText(t); $('copyBtn').textContent = 'Copied'; }catch(e){ $('copyBtn').textContent = 'Copy failed'; }
+  setTimeout(() => { $('copyBtn').textContent = 'Copy'; }, 1500);
+});
+$('redoBtn').addEventListener('click', () => { if (stream) solve(true); });
+$('histList').addEventListener('click', e => {
+  const b = e.target.closest('.hitem'); if (!b) return;
+  const i = +b.dataset.i, h = history[i];
+  history.splice(i, 1); history.unshift(h); showResult(h); renderHistory();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && stream) { keepAwake(); prev = null; steady = 0; } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+
+if (!cfg.key) setTimeout(openSettings, 300);
+else if (cfg.autostart && window.isSecureContext && navigator.mediaDevices?.getUserMedia){
+  setStatus('steady', 'Starting camera…');
+  start(true);
+}
+}
+</script>
+</body>
+</html>
