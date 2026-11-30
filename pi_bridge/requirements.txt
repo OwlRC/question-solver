@@ -1,0 +1,4 @@
+aiohttp>=3.10,<4
+Pillow>=10,<13
+Adafruit-Blinka>=8,<10
+adafruit-circuitpython-rgb-display>=3.12,<4
