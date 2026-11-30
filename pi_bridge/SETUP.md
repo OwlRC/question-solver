@@ -58,6 +58,21 @@ Deploy the modified `index.html` and new `owlrc-pi-bridge.js` on your live Quest
 
 In Safari open Question Solver, tap **Pi Live View Settings**, enter the actual WSS URL and token from your Pi's `~/owlrc-live-bridge/.env`, then confirm enabling. The status should read **connected • LIVE**. Keep Safari foreground and the iPhone awake; iOS suspends browser video in the background.
 
+### Private test WITHOUT changing GitHub Pages
+
+Clone the feature branch directly on your Pi and serve the phone webpage from the same HTTPS endpoint as the camera bridge:
+
+```bash
+cd ~
+git clone --branch feature/pi-live-camera-led-guide-20261130 --depth 1 https://github.com/OwlRC/question-solver.git question-solver-live
+mkdir -p ~/owlrc-live-bridge
+cp ~/question-solver-live/pi_bridge/{server.py,requirements.txt,env.example} ~/owlrc-live-bridge/
+```
+
+Then perform installation from section A. The example `.env` contains `OWLRC_APP_DIR=/home/maker/question-solver-live`, so the Pi serves `/` and `/owlrc-pi-bridge.js` privately. After Tailscale Serve starts, **open the actual Pi HTTPS URL itself in iPhone Safari**. This tests the updated app without merging this PR or changing which branch GitHub Pages publishes. You will need to enter your Claude API key into the app's Settings for this new HTTPS origin (the key isn't automatically copied from GitHub Pages). Then tap **Pi Live View Settings** and use `wss://<same-tailnet-host>/ws` and the secret from your Pi `.env` file.
+
+The original GitHub Pages URL also works after the new code is deployed to its publishing branch.
+
 ## C. Enable exactly the five guide LEDs
 
 Stop the earlier LED controller process/service if present, so only one process owns these GPIO pins. Stop server with Ctrl+C and edit `.env`:
