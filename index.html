@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#0e1116">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>Question Solver</title>
+<title>Question Solver Pi</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" integrity="sha384-43gviWU0YVjaDtb/GhzOouOXtZMP/7XUzwPTstBeZFe/+rCMvRwr4yROQP43s0Xk" crossorigin="anonymous"></script>
 <style>
 /* VOICE everyday study tool, calm and quick to read on a phone
    IDEA a document scanner: live viewfinder on top, the answer slip slides up below
@@ -130,6 +130,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .keyline{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-top:1px solid var(--line)}
 .keyline b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
 .remote .btn.learning{background:var(--accent);border-color:var(--accent);color:#fff}
+.piStatus{margin:0 0 10px;font-size:14px;color:var(--muted)}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){.vf.flash::after,.pill[data-s=solve] .dot{animation:none}.meter b{transition:none}}
 @media (min-width:900px){.app{grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.vf{grid-row:1;grid-column:1}.sheet{grid-row:1;grid-column:2}.bar{grid-row:2;grid-column:1/3}}
@@ -153,6 +154,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   </section>
 
   <main class="sheet" id="sheet">
+    <p class="piStatus hidden" id="piMirrorStatus" role="status"></p>
+    <p class="piStatus hidden" id="piLightsStatus" role="status"></p>
     <div class="card" id="card">
       <div class="empty" id="empty">
         <strong>Ready when you are</strong>
@@ -229,6 +232,22 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <div class="toggle"><label for="vib">Vibrate when an answer arrives</label><input type="checkbox" id="vib" checked></div>
     </div>
     <div class="remote">
+      <h3>Raspberry Pi</h3>
+      <div class="field">
+        <label for="piRelay">Cloudflare Worker address</label>
+        <input type="url" id="piRelay" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://your-worker.workers.dev">
+      </div>
+      <div class="field">
+        <label for="piKey">Cloudflare Write key</label>
+        <input type="password" id="piKey" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <small>Use the value you saved as LED_WRITE_TOKEN in Cloudflare.</small>
+      </div>
+      <div class="toggle"><label for="piLights">Use the answer lights</label><input type="checkbox" id="piLights"></div>
+      <div class="toggle"><label for="piMirror">Show the rear camera on the Pi screen</label><input type="checkbox" id="piMirror"></div>
+      <p>For the screen, connect the iPhone and Pi to the same Wi-Fi and keep this page open.</p>
+      <p class="hidden" id="piError" role="alert"></p>
+    </div>
+    <div class="remote">
       <h3>Bluetooth remote</h3>
       <p>Pair the remote with your phone in Bluetooth settings first. Then tap <b>Set remote button</b> and press the button on your remote. Enter, Space, page-turner and media keys work without setup.</p>
       <button class="btn" id="learnBtn" type="button">Set remote button</button>
@@ -246,12 +265,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   </div>
 </div>
 
-<script>
+<script type="module">
+import { connectPi, relayOrigin } from "./pi-lights.js";
+
 {
 const $ = id => document.getElementById(id);
 const store = {
-  get(k, d){ try{ const v = localStorage.getItem('qs_'+k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem('qs_'+k, JSON.stringify(v)); }catch(e){} }
+  get(k, d){ try{ const v = localStorage.getItem('qs_pi_'+k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem('qs_pi_'+k, JSON.stringify(v)); }catch(e){} }
 };
 
 const cfg = {
@@ -263,7 +284,11 @@ const cfg = {
   autostart: store.get('autostart', true),
   dbg: store.get('dbg', false),
   remoteKey: store.get('remoteKey', ''),
-  media: store.get('media', false)
+  media: store.get('media', false),
+  piRelay: store.get('piRelay', location.hostname.endsWith('.workers.dev') ? location.origin : ''),
+  piKey: store.get('piKey', ''),
+  piLights: store.get('piLights', false),
+  piMirror: store.get('piMirror', false)
 };
 
 const video = $('video'), vf = $('vf');
@@ -271,7 +296,7 @@ const small = document.createElement('canvas'); small.width = 320; small.height 
 const sctx = small.getContext('2d', { willReadFrequently: true });
 const big = document.createElement('canvas');
 
-let stream = null, timer = null, wakeLock = null;
+let stream = null, timer = null, wakeLock = null, starting = false, pi = null;
 let zoom = store.get('zoom', 1), zMin = 1, zMax = 4, hwZoom = false, track = null;
 let prev = null, lastSent = null, steady = 0, busy = false, cooldownUntil = 0;
 let history = [], current = null, solved = 0, aborter = null;
@@ -285,7 +310,22 @@ Reply with ONLY a JSON object, no code fences, in this exact shape:
 confidence is "high", "medium" or "low".
 If there is no readable question in the image, reply {"found": false, "question": "", "answer": "", "explanation": "", "confidence": "low"}.`;
 
-function setStatus(s, text){ $('pill').dataset.s = s; $('pillText').textContent = text; }
+function setStatus(s, text){
+  $('pill').dataset.s = s; $('pillText').textContent = text;
+  if (s !== 'watch') pi?.clear();
+}
+function piStatus(device, text){
+  const status = $(device === 'mirror' ? 'piMirrorStatus' : 'piLightsStatus');
+  status.textContent = text;
+  status.classList.toggle('hidden', !text);
+}
+function setupPi(){
+  pi?.close();
+  piStatus('lights', ''); piStatus('mirror', '');
+  pi = cfg.piRelay && cfg.piKey && (cfg.piLights || cfg.piMirror)
+    ? connectPi(cfg, video, region, piStatus) : null;
+  if (stream && !document.hidden) pi?.startCamera();
+}
 function setMeter(p){ $('meter').style.width = Math.max(0, Math.min(100, p)) + '%'; }
 // Fractions of pixels that changed. still: frame-to-frame; change: vs. the last solved frame.
 function thresholds(){ const s = cfg.sens; return { still: 0.03, change: 0.5 * Math.pow(1.15, 5 - s) }; }
@@ -416,6 +456,7 @@ const pct = v => (v * 100).toFixed(1) + '%';
 
 function tick(){
   if (!video.videoWidth || busy || document.hidden) return;
+  if (!cfg.key){ setStatus('watch', 'Camera ready. Add your Claude key in Settings to solve.'); return; }
   const cur = grabSmall();
   if (cur.mean < 20){ setStatus('steady', 'Too dark'); steady = 0; setMeter(0); prev = cur; return; }
   const th = thresholds();
@@ -491,6 +532,7 @@ async function solve(manual, imageB64){
     showResult(r); renderHistory();
     if (cfg.vib && navigator.vibrate) navigator.vibrate(60);
     setStatus('watch', 'Solved. Watching for the next one');
+    if (stream) pi?.answer(r);
   }catch(e){
     if (e.name === 'AbortError') return;
     showError(e.message || String(e)); setStatus('err', 'Error');
@@ -531,15 +573,18 @@ function setZoom(v){
 async function keepAwake(){ try{ if ('wakeLock' in navigator && stream) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
 
 async function start(auto){
+  if (starting || stream) return;
   if (!window.isSecureContext){ showError('The camera only works over HTTPS. Open this page from its https:// address (for example GitHub Pages).'); return; }
   if (!navigator.mediaDevices?.getUserMedia){ showError('This browser cannot open the camera. Try Chrome on Android or Safari on iPhone.'); return; }
-  if (!cfg.key){ openSettings(); return; }
+  starting = true;
   try{
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
   }catch(e){
     if (auto){ setStatus('idle', 'Tap Start to turn on the camera'); return; }
     showError(e.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access for this site in your browser settings, then tap Start.' : 'Could not open the camera: ' + e.message);
     return;
+  }finally{
+    starting = false;
   }
   video.srcObject = stream; await video.play().catch(() => {});
   setupZoom();
@@ -549,9 +594,11 @@ async function start(auto){
   prev = null; lastSent = null; steady = 0;
   setStatus('watch', 'Watching for a question');
   timer = setInterval(tick, SAMPLE_MS);
+  if (!document.hidden) pi?.startCamera();
   keepAwake();
 }
 function stop(){
+  pi?.stop();
   clearInterval(timer); timer = null;
   if (aborter) aborter.abort();
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -620,6 +667,9 @@ function disableMedia(){
 function openSettings(){
   $('key').value = cfg.key; $('model').value = cfg.model; $('auto').checked = cfg.auto;
   $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart; $('dbgT').checked = cfg.dbg; $('mediaT').checked = cfg.media; $('learned').textContent = cfg.remoteKey || 'Not set';
+  $('piRelay').value = cfg.piRelay; $('piKey').value = cfg.piKey;
+  $('piLights').checked = cfg.piLights; $('piMirror').checked = cfg.piMirror;
+  $('piError').classList.add('hidden');
   $('modal').classList.add('open'); if (!cfg.key) setTimeout(() => $('key').focus(), 50);
 }
 function closeSettings(){ $('modal').classList.remove('open'); stopLearning(); }
@@ -642,6 +692,24 @@ vf.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; }
 $('sens').addEventListener('input', e => { $('sensVal').textContent = e.target.value; });
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSettings(); });
 $('saveBtn').addEventListener('click', () => {
+  const piKey = $('piKey').value.trim();
+  const piLights = $('piLights').checked, piMirror = $('piMirror').checked;
+  let piRelay;
+  try {
+    piRelay = relayOrigin($('piRelay').value);
+    if ((piLights || piMirror) && (!piRelay || !/^[a-f0-9]{64}$/.test(piKey))) {
+      throw new Error('Enter your Cloudflare Worker address and the 64-character Write key.');
+    }
+  } catch (error) {
+    $('piError').textContent = error instanceof TypeError
+      ? 'Enter the full HTTPS address of your Cloudflare Worker.' : error.message;
+    $('piError').classList.remove('hidden');
+    return;
+  }
+  const changedPi = piRelay !== cfg.piRelay || piKey !== cfg.piKey ||
+    piLights !== cfg.piLights || piMirror !== cfg.piMirror;
+  Object.assign(cfg, { piRelay, piKey, piLights, piMirror });
+  if (changedPi) setupPi();
   cfg.key = $('key').value.trim(); cfg.model = $('model').value; cfg.auto = $('auto').checked;
   cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked; cfg.dbg = $('dbgT').checked; cfg.media = $('mediaT').checked;
   $('dbg').classList.toggle('hidden', !cfg.dbg);
@@ -649,7 +717,7 @@ $('saveBtn').addEventListener('click', () => {
   closeSettings();
   if (cfg.key && !stream && $('card').classList.contains('err')){ $('card').classList.remove('err'); }
   if (cfg.media) enableMedia(); else disableMedia();
-  if (cfg.key && cfg.autostart && !stream) start();
+  if ((cfg.key || cfg.piMirror) && cfg.autostart && !stream) start();
 });
 $('clearBtn').addEventListener('click', () => { history = current ? [current] : []; renderHistory(); closeSettings(); });
 $('copyBtn').addEventListener('click', async () => {
@@ -662,14 +730,21 @@ $('redoBtn').addEventListener('click', () => { if (stream) solve(true); });
 $('histList').addEventListener('click', e => {
   const b = e.target.closest('.hitem'); if (!b) return;
   const i = +b.dataset.i, h = history[i];
+  pi?.clear();
   history.splice(i, 1); history.unshift(h); showResult(h); renderHistory();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && stream) { keepAwake(); prev = null; steady = 0; } });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pi?.stop();
+  else if (stream) { keepAwake(); prev = null; steady = 0; pi?.startCamera(); }
+});
+window.addEventListener('pagehide', () => pi?.stop());
+window.addEventListener('pageshow', () => { if (stream && !document.hidden) pi?.startCamera(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
 $('dbg').classList.toggle('hidden', !cfg.dbg);
+setupPi();
 if (cfg.media) enableMedia();
-if (!cfg.key) setTimeout(openSettings, 300);
+if (!cfg.key && !cfg.piMirror) setTimeout(openSettings, 300);
 else if (cfg.autostart && window.isSecureContext && navigator.mediaDevices?.getUserMedia){
   setStatus('steady', 'Starting camera…');
   start(true);
