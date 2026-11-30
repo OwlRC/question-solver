@@ -67,6 +67,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple
 .zbtn.on{background:#fff;color:#0e1116}
 .zoom input[type=range]{flex:1;height:44px;accent-color:#fff;margin:0 4px}
 .zval{flex:none;min-width:52px;text-align:center;background:rgba(14,17,22,.72);color:#fff;border-radius:999px;padding:6px 8px;font:600 14px Inter,sans-serif;font-variant-numeric:tabular-nums}
+.dbg{position:absolute;left:12px;top:calc(60px + env(safe-area-inset-top,0px));background:rgba(14,17,22,.78);color:#fff;border-radius:8px;padding:4px 8px;font:500 12px/1.3 ui-monospace,Menlo,monospace}
 .count{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));background:rgba(14,17,22,.78);color:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-variant-numeric:tabular-nums}
 
 /* answer area */
@@ -135,6 +136,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <div class="idle" id="idle"><div><strong>Point at a question</strong>Tap <b>Start</b>, hold your phone steady over the question, and the answer shows up below.</div></div>
     <div class="frame"><i></i><i></i><i></i><i></i></div>
     <div class="pill" id="pill" data-s="idle"><span class="dot"></span><span id="pillText">Camera off</span></div>
+    <div class="dbg hidden" id="dbg"></div>
     <div class="count" id="count" title="Questions solved this session">0 solved</div>
     <div class="zoom hidden" id="zoomBar">
       <div id="zPresets"></div>
@@ -220,6 +222,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     <div class="field">
       <div class="toggle"><label for="vib">Vibrate when an answer arrives</label><input type="checkbox" id="vib" checked></div>
     </div>
+    <div class="field">
+      <div class="toggle"><label for="dbgT">Show detection numbers</label><input type="checkbox" id="dbgT"></div>
+      <small>Shows how much the view moved and changed. Handy for tuning sensitivity.</small>
+    </div>
     <button class="btn main" id="saveBtn" type="button">Save</button>
     <button class="btn" id="clearBtn" type="button">Clear history</button>
   </div>
@@ -239,11 +245,12 @@ const cfg = {
   auto: store.get('auto', true),
   sens: store.get('sens', 5),
   vib: store.get('vib', true),
-  autostart: store.get('autostart', true)
+  autostart: store.get('autostart', true),
+  dbg: store.get('dbg', false)
 };
 
 const video = $('video'), vf = $('vf');
-const small = document.createElement('canvas'); small.width = 96; small.height = 72;
+const small = document.createElement('canvas'); small.width = 320; small.height = 240;
 const sctx = small.getContext('2d', { willReadFrequently: true });
 const big = document.createElement('canvas');
 
@@ -263,7 +270,8 @@ If there is no readable question in the image, reply {"found": false, "question"
 
 function setStatus(s, text){ $('pill').dataset.s = s; $('pillText').textContent = text; }
 function setMeter(p){ $('meter').style.width = Math.max(0, Math.min(100, p)) + '%'; }
-function thresholds(){ const s = cfg.sens; return { still: 4 + (10 - s) * 0.6, change: 26 - s * 2 }; }
+// Fractions of pixels that changed. still: frame-to-frame; change: vs. the last solved frame.
+function thresholds(){ const s = cfg.sens; return { still: 0.03, change: 0.5 * Math.pow(1.15, 5 - s) }; }
 
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function inline(s){ return esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'); }
@@ -314,7 +322,7 @@ function words(s){ return new Set(String(s).toLowerCase().replace(/[^a-z0-9\s]/g
 function similar(a, b){
   const A = words(a), B = words(b); if (!A.size || !B.size) return false;
   let inter = 0; for (const w of A) if (B.has(w)) inter++;
-  return inter / (A.size + B.size - inter) > 0.8;
+  return inter / (A.size + B.size - inter) > 0.9;
 }
 
 // The part of the camera frame visible in the viewfinder (object-fit: cover + digital zoom)
@@ -325,30 +333,86 @@ function region(){
   return { sx: (w - sw) / 2, sy: (h - sh) / 2, sw, sh };
 }
 function grabSmall(){
-  const r = region();
-  sctx.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, small.width, small.height);
-  const d = sctx.getImageData(0, 0, small.width, small.height).data;
-  const g = new Float32Array(small.width * small.height); let sum = 0;
-  for (let i = 0, j = 0; i < d.length; i += 4, j++){ const v = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114; g[j] = v; sum += v; }
-  const mean = sum / g.length;
-  for (let j = 0; j < g.length; j++) g[j] -= mean;
-  return { g, mean };
+  const r = region(), W = small.width, H = small.height;
+  sctx.drawImage(video, r.sx, r.sy, r.sw, r.sh, 0, 0, W, H);
+  const d = sctx.getImageData(0, 0, W, H).data;
+  const g = new Float32Array(W * H); let sum = 0, sq = 0;
+  for (let i = 0, j = 0; i < d.length; i += 4, j++){ const v = d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114; g[j] = v; sum += v; sq += v * v; }
+  const mean = sum / g.length, sd = Math.max(30, Math.sqrt(Math.max(1, sq / g.length - mean * mean)));
+  // normalise brightness/contrast so auto-exposure shifts don't count as change
+  for (let j = 0; j < g.length; j++) g[j] = (g[j] - mean) / sd * 50;
+  // 4x4 block averages for fast coarse alignment
+  const CW = W / 4, CH = H / 4, c = new Float32Array(CW * CH);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) c[(y >> 2) * CW + (x >> 2)] += g[y * W + x] / 16;
+  return { g, c, mean };
 }
-function diff(a, b){ let t = 0; for (let j = 0; j < a.g.length; j++) t += Math.abs(a.g[j] - b.g[j]); return t / a.g.length; }
+// Find the shift (dx,dy) so that a(x,y) ~ b(x+dx,y+dy): cancels hand shake / drift
+function align(a, b){
+  const W = small.width, H = small.height, CW = W / 4, CH = H / 4;
+  let best = Infinity, cx = 0, cy = 0;
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++){
+    let t = 0;
+    for (let y = 3; y < CH - 3; y++) for (let x = 3; x < CW - 3; x++) t += Math.abs(a.c[y * CW + x] - b.c[(y + dy) * CW + x + dx]);
+    if (t < best){ best = t; cx = dx; cy = dy; }
+  }
+  best = Infinity; let fx = cx * 4, fy = cy * 4;
+  const bx = fx, by = fy;
+  for (let dy = by - 3; dy <= by + 3; dy++) for (let dx = bx - 3; dx <= bx + 3; dx++){
+    let t = 0;
+    for (let y = 18; y < H - 18; y += 2) for (let x = 18; x < W - 18; x += 2) t += Math.abs(a.g[y * W + x] - b.g[(y + dy) * W + x + dx]);
+    if (t < best){ best = t; fx = dx; fy = dy; }
+  }
+  return { dx: fx, dy: fy };
+}
+// Share of pixels in a with no close match within 1px in b (after alignment)
+function oneWay(a, b, sx, sy){
+  const W = small.width, H = small.height, M = 18; let c = 0, n = 0;
+  for (let y = M; y < H - M; y++) for (let x = M; x < W - M; x++){
+    const v = a.g[y * W + x]; let hit = false; n++;
+    for (let ey = -1; ey <= 1 && !hit; ey++){ const row = (y + sy + ey) * W + x + sx; for (let ex = -1; ex <= 1; ex++) if (Math.abs(v - b.g[row + ex]) < 40){ hit = true; break; } }
+    if (!hit) c++;
+  }
+  return c / n;
+}
+// How different the text is: split into 20px blocks, and in each block with text measure the share
+// of text pixels that have no close match (within 1px, after alignment) in the other frame.
+// Returns the 2nd-highest block score, so one noisy block can't trigger a solve.
+function novelty(a, b){
+  const W = small.width, H = small.height, B = 20, M = 20, s = align(a, b), scores = [];
+  const miss = (p, q, sx, sy, x, y) => { const v = p.g[y * W + x]; for (let ey = -1; ey <= 1; ey++){ const row = (y + sy + ey) * W + x + sx; for (let ex = -1; ex <= 1; ex++) if (Math.abs(v - q.g[row + ex]) < 60) return 0; } return 1; };
+  for (let by = M; by + B <= H - M; by += B) for (let bx = M; bx + B <= W - M; bx += B){
+    let u = 0, ink = 0;
+    for (let y = by; y < by + B; y++) for (let x = bx; x < bx + B; x++){
+      if (Math.abs(a.g[y * W + x]) > 40 || Math.abs(b.g[(y + s.dy) * W + x + s.dx]) > 40) ink++;
+      u += miss(a, b, s.dx, s.dy, x, y) + miss(b, a, -s.dx, -s.dy, x + s.dx, y + s.dy);
+    }
+    if (ink >= 20) scores.push(u / ink);
+  }
+  scores.sort((x, y) => y - x);
+  return scores.length ? (scores[1] ?? scores[0]) : 0;
+}
+function changed(a, b){
+  const s = align(a, b);
+  return { frac: Math.max(oneWay(a, b, s.dx, s.dy), oneWay(b, a, -s.dx, -s.dy)), shift: Math.hypot(s.dx, s.dy) };
+}
+const pct = v => (v * 100).toFixed(1) + '%';
 
 function tick(){
   if (!video.videoWidth || busy || document.hidden) return;
   const cur = grabSmall();
   if (cur.mean < 20){ setStatus('steady', 'Too dark'); steady = 0; setMeter(0); prev = cur; return; }
   const th = thresholds();
-  const motion = prev ? diff(cur, prev) : 99;
+  const m = prev ? changed(cur, prev) : { frac: 1, shift: 99 };
   prev = cur;
-  if (motion < th.still) steady++; else steady = 0;
-  const isNew = !lastSent || diff(cur, lastSent) > th.change;
+  const motion = m.frac, isStill = m.shift <= 2 && m.frac < th.still;
+  if (isStill) steady++; else steady = 0;
+  const change = lastSent ? novelty(cur, lastSent) : 9;
+  const isNew = change > th.change;
+  if (cfg.dbg) $('dbg').textContent = `move ${m.shift > 50 ? '—' : m.shift.toFixed(1) + 'px'} ${pct(motion)} · new ${lastSent ? change.toFixed(2) : '—'} (needs ${th.change.toFixed(2)})`;
   if (!cfg.auto){ setStatus('watch', 'Tap Solve to answer'); setMeter(0); return; }
   if (!isNew){ setStatus('watch', 'Watching for a new question'); setMeter(0); steady = Math.min(steady, STEADY_NEEDED); return; }
   setMeter(steady / STEADY_NEEDED * 100);
-  if (steady < STEADY_NEEDED){ setStatus('steady', motion < th.still ? 'Hold steady…' : 'New page, hold steady'); return; }
+  if (steady < STEADY_NEEDED){ setStatus('steady', isStill ? 'New question, hold steady…' : 'Hold steady…'); return; }
   if (Date.now() < cooldownUntil) return;
   lastSent = cur; steady = 0;
   solve(false);
@@ -485,7 +549,7 @@ function stop(){
 
 function openSettings(){
   $('key').value = cfg.key; $('model').value = cfg.model; $('auto').checked = cfg.auto;
-  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart;
+  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart; $('dbgT').checked = cfg.dbg;
   $('modal').classList.add('open'); if (!cfg.key) setTimeout(() => $('key').focus(), 50);
 }
 function closeSettings(){ $('modal').classList.remove('open'); }
@@ -504,7 +568,8 @@ $('sens').addEventListener('input', e => { $('sensVal').textContent = e.target.v
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeSettings(); });
 $('saveBtn').addEventListener('click', () => {
   cfg.key = $('key').value.trim(); cfg.model = $('model').value; cfg.auto = $('auto').checked;
-  cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked;
+  cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked; cfg.dbg = $('dbgT').checked;
+  $('dbg').classList.toggle('hidden', !cfg.dbg);
   for (const k of Object.keys(cfg)) store.set(k, cfg[k]);
   closeSettings();
   if (cfg.key && !stream && $('card').classList.contains('err')){ $('card').classList.remove('err'); }
@@ -526,6 +591,7 @@ $('histList').addEventListener('click', e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && stream) { keepAwake(); prev = null; steady = 0; } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
 
+$('dbg').classList.toggle('hidden', !cfg.dbg);
 if (!cfg.key) setTimeout(openSettings, 300);
 else if (cfg.autostart && window.isSecureContext && navigator.mediaDevices?.getUserMedia){
   setStatus('steady', 'Starting camera…');

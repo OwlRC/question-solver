@@ -7,7 +7,7 @@ A single-file mobile web app. Point your phone's camera at a question and it rea
 ## How it works
 
 - **Auto-start:** the rear camera turns on when the app opens (after you've allowed camera access once).
-- **Automatic capture:** the app compares downscaled camera frames a few times a second. When the view changes to something new and then holds still for about a second, it captures a frame.
+- **Automatic capture:** a few times a second the app aligns the current camera frame with the last solved one (cancelling hand shake), splits it into small blocks, and measures how much of the text in each block no longer matches. When the text has clearly changed and the view has held still for about a second, it captures a frame.
 - **Solve:** the frame goes to the Anthropic Messages API, and Claude returns the question, the answer, an explanation and a confidence level as JSON.
 - **No repeats:** if Claude reads the same question again (say you nudged the phone), the app skips it instead of solving it twice.
 
@@ -31,6 +31,7 @@ Pinch the camera view, tap **1× / 2× / 3×**, or drag the slider. The app uses
 | Auto-solve new questions | Off = only solves when you tap **Solve** |
 | Change sensitivity | Higher reacts to smaller changes. Lower it if the same page gets solved twice |
 | Vibrate | Buzz when an answer arrives |
+| Show detection numbers | Shows a live readout over the camera of how much it moved and how different the page is from the last solved question, plus the score needed to trigger a solve |
 
 ## Notes
 
