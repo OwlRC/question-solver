@@ -12,6 +12,8 @@ import logging
 import os
 import secrets
 import time
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from aiohttp import WSMsgType, web
 from PIL import Image, ImageOps
@@ -24,6 +26,7 @@ if len(TOKEN) < 32:
 PORT = int(os.getenv("OWLRC_BRIDGE_PORT", "8765"))
 FPS_LIMIT = max(1.0, min(10.0, float(os.getenv("OWLRC_MAX_FPS", "5"))))
 MAX_JPEG_BYTES = 100_000
+APP_DIR = Path(os.getenv("OWLRC_APP_DIR", "")).expanduser() if os.getenv("OWLRC_APP_DIR") else None
 
 # The exact BCM GPIO assignments in the user's START-HERE.html:
 LED_GPIO = {"A": 17, "B": 26, "C": 22, "D": 23, "E": 24}
@@ -116,8 +119,10 @@ async def health(request):
 async def websocket_handler(request):
     global ACTIVE_CLIENT
     origin = request.headers.get("Origin", "")
-    if origin and origin != "https://owlrc.github.io":
-        raise web.HTTPForbidden(text="Disallowed browser origin")
+    if origin:
+        host = urlsplit(origin).hostname or ""
+        if origin != "https://owlrc.github.io" and not (origin.startswith("https://") and host.endswith(".ts.net")):
+            raise web.HTTPForbidden(text="Disallowed browser origin")
     ws = web.WebSocketResponse(max_msg_size=120_000, heartbeat=20, autoping=True)
     await ws.prepare(request)
     authorized = False
@@ -180,7 +185,22 @@ async def shutdown(_app):
     HARDWARE.close()
 
 
+async def app_file(request):
+    # Test page hosted privately on the Pi; does not require publishing GitHub Pages.
+    if APP_DIR is None or not APP_DIR.is_dir():
+        raise web.HTTPNotFound(text="Set OWLRC_APP_DIR to the updated repo directory")
+    filename = "index.html" if request.path == "/" else "owlrc-pi-bridge.js"
+    path = APP_DIR / filename
+    if not path.is_file():
+        raise web.HTTPNotFound(text="App file missing: " + filename)
+    response = web.FileResponse(path)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 app = web.Application()
+app.router.add_get("/", app_file)
+app.router.add_get("/owlrc-pi-bridge.js", app_file)
 app.router.add_get("/health", health)
 app.router.add_get("/ws", websocket_handler)
 app.on_shutdown.append(shutdown)
