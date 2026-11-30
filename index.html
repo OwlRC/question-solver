@@ -267,6 +267,8 @@ const cfg = {
 };
 
 const video = $('video'), vf = $('vf');
+// Export the same camera crop used for Claude to the optional Pi live preview.
+window.owlrcPiCropRegion = region;
 const small = document.createElement('canvas'); small.width = 320; small.height = 240;
 const sctx = small.getContext('2d', { willReadFrequently: true });
 const big = document.createElement('canvas');
@@ -309,6 +311,8 @@ function math(el){
 }
 
 function showResult(r){
+  // Forward an explicit multiple-choice result; LEDs follow the setup guide.
+  window.owlrcPiBridge?.result(r);
   current = r;
   $('empty').classList.add('hidden');
   $('result').classList.remove('hidden');
@@ -451,6 +455,8 @@ function parseJSON(text){
 async function solve(manual, imageB64){
   if (busy) return;
   if (!cfg.key){ openSettings(); return; }
+  // Clear the previous LED before handling a new question.
+  window.owlrcPiBridge?.clear();
   busy = true; vf.classList.add('solving', 'flash'); setTimeout(() => vf.classList.remove('flash'), 400);
   setStatus('solve', 'Solving…'); setMeter(100);
   const img = imageB64 || frameBase64();
@@ -552,6 +558,7 @@ async function start(auto){
   keepAwake();
 }
 function stop(){
+  window.owlrcPiBridge?.stop();
   clearInterval(timer); timer = null;
   if (aborter) aborter.abort();
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -676,5 +683,6 @@ else if (cfg.autostart && window.isSecureContext && navigator.mediaDevices?.getU
 }
 }
 </script>
+<script src="./owlrc-pi-bridge.js"></script>
 </body>
 </html>
