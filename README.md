@@ -2,6 +2,12 @@
 
 Open Question Solver Pi in Safari on your iPhone. The Waveshare 2-inch screen shows the iPhone's live rear camera view. The Pi lights up the letter of the answer that Question Solver finds.
 
+## Open the private app
+
+[Open Question Solver Pi in Safari](https://owlrc-question-solver-pi.fssmelo.chatgpt.site) and sign in with your ChatGPT account. In **Settings**, enter your Anthropic API key and your existing Cloudflare Write key. The app address is filled in for you. Turn on **Auto-solve new questions** and **Use the answer lights**.
+
+For the Waveshare camera preview, apply the Cloudflare and Pi updates in Steps 2 and 3 below. Then turn on **Show the rear camera on the Pi screen** in the app's settings.
+
 ## 1. Open the setup folder
 
 On Windows, right-click **question-solver-pi.zip** and choose **Extract All**. Inside the **question-solver-pi** folder, open **START-HERE.html**.
