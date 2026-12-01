@@ -378,7 +378,7 @@ function setupPi(){
   piStatus('lights', ''); piStatus('mirror', '');
   piView(null);
   pi = cfg.piRelay && cfg.piKey && (cfg.piLights || cfg.piMirror)
-    ? connectPi(cfg, video, region, piStatus, piView) : null;
+    ? connectPi(cfg, video, region, piStatus, piView, stepPiZoom) : null;
   if (pi && !cfg.piLights) piStatus('lights', 'Answer lights are off. Turn them on in Settings.');
   if (latestAnswer) pi?.showAnswer(latestAnswer);
   if (stream && !document.hidden) pi?.startCamera();
@@ -614,6 +614,11 @@ function setupZoom(){
   setZoom(zoom);
 }
 let zPending = null;
+function stepPiZoom(direction){
+  if (!stream || document.hidden) return;
+  const next = Math.max(zMin, Math.min(zMax, zoom + direction * 0.2));
+  if (next !== zoom) setZoom(next);
+}
 function setZoom(v){
   zoom = Math.round(Math.max(zMin, Math.min(zMax, +v || 1)) * 10) / 10;
   $('zoom').value = zoom; $('zVal').textContent = zoom.toFixed(1) + '×';
@@ -622,7 +627,7 @@ function setZoom(v){
   prev = null; steady = 0;
   if (hwZoom && track){
     video.style.transform = '';
-    if (!zPending) zPending = requestAnimationFrame(() => { zPending = null; track.applyConstraints({ advanced: [{ zoom }] }).catch(() => {}); });
+    if (!zPending) zPending = requestAnimationFrame(() => { zPending = null; track?.applyConstraints({ advanced: [{ zoom }] }).catch(() => {}); });
   } else {
     video.style.transform = zoom > 1 ? `scale(${zoom})` : '';
   }

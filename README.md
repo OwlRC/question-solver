@@ -60,6 +60,32 @@ Connect **Pi physical pin 14** to the **left blue ground strip beside row 4**. J
 
 When the wiring is in place, plug the Pi back into **PWR IN**.
 
+### Optional rotary zoom knob
+
+Use a 3.3 V-compatible rotary encoder module with pins marked **CLK**, **DT**, **+** and **GND**, such as a KY-040. Shut down the Pi and unplug its power before adding these wires.
+
+| Encoder label | Physical Pi pin |
+|---|---:|
+| CLK | **29** (GPIO5) |
+| DT | **31** (GPIO6) |
+| + | **17** (3.3 V) |
+| GND | **9** |
+
+Leave **SW** empty. The example layout uses breadboard rows 5–9 for a module with the pin order shown. Follow the labels on your module if its pins are in a different order.
+
+![Full breadboard with the rotary encoder, five answer lights, view button, Pi and Waveshare](docs/images/rotary-encoder-full-board.png)
+
+1. Power the Pi back on. Copy the latest setup ZIP to the Pi using [Step 3](#3-install-the-iphone-camera-preview-on-the-pi).
+2. Run these lines in the Pi terminal to enable the knob.
+
+```bash
+unzip -o ~/question-solver-pi.zip -d ~
+sudo bash ~/question-solver-pi/pi/install-preview.sh --zoom-encoder
+```
+
+3. Refresh Question Solver Pi in Safari and start the camera. Wait for **Camera live on the Pi screen**. Turn the knob one click and watch the zoom number on the phone. Each click changes the current zoom by 0.2×, within the camera's zoom range.
+4. If the direction is reversed, shut down and unplug the Pi, then swap the **CLK** and **DT** wires. To disable the knob in software, run the installer with `--no-zoom-encoder`.
+
 ## 1. Open the setup folder
 
 On Windows, download the **Question Solver Pi setup ZIP**, right-click the downloaded file, and choose **Extract All**. Inside the **question-solver-pi** folder, open **START-HERE.html**.

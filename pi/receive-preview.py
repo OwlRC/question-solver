@@ -148,9 +148,15 @@ class Preview:
         self.control = None
         self.revision = 0
 
-    def sync_view(self):
+    def send_control(self, message):
         if self.control is not None and self.control.readyState == "open":
-            self.control.send(json.dumps({"type": "view", "view": self.view}))
+            self.control.send(json.dumps(message))
+
+    def sync_view(self):
+        self.send_control({"type": "view", "view": self.view})
+
+    def step_zoom(self, direction):
+        self.send_control({"type": "zoom-step", "direction": direction})
 
     def toggle(self):
         self.view = "answer" if self.view == "camera" else "camera"
@@ -332,7 +338,7 @@ def notify_ready():
             notifier.sendto(b"READY=1", "\0" + address[1:] if address.startswith("@") else address)
 
 
-async def run(relay, display, rotation):
+async def run(relay, display, rotation, zoom_encoder=False):
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     preview = Preview(screen_output(display, rotation))
@@ -345,6 +351,7 @@ async def run(relay, display, rotation):
         loop.add_signal_handler(sig, shut_down)
     receiver = Receiver(relay, preview)
     with ExitStack() as controls:
+        factory = None
         try:
             from gpiozero import Button
             from gpiozero.pins.lgpio import LGPIOFactory
@@ -353,6 +360,16 @@ async def run(relay, display, rotation):
             button.when_pressed = lambda: loop.call_soon_threadsafe(preview.toggle)
         except (ImportError, OSError, RuntimeError, ValueError) as error:
             LOGGER.warning("Could not open the wired view button: %s", error)
+        if zoom_encoder and factory is not None:
+            try:
+                from gpiozero import RotaryEncoder
+
+                encoder = controls.enter_context(RotaryEncoder(5, 6, max_steps=0, pin_factory=factory))
+                encoder.when_rotated_clockwise = lambda: loop.call_soon_threadsafe(preview.step_zoom, 1)
+                encoder.when_rotated_counter_clockwise = lambda: loop.call_soon_threadsafe(preview.step_zoom, -1)
+                LOGGER.info("Camera zoom knob enabled on physical pins 29 and 31.")
+            except (ImportError, OSError, RuntimeError, ValueError) as error:
+                LOGGER.warning("Could not open the camera zoom knob: %s", error)
         async with asyncio.TaskGroup() as tasks:
             tasks.create_task(preview.follow(stop))
             tasks.create_task(receiver.follow(stop))
@@ -380,7 +397,7 @@ def main():
         if rotation not in (0, 90, 180, 270):
             raise ValueError("Invalid Waveshare rotation in the Pi settings.")
         with open_display(rotation == 270) as display:
-            asyncio.run(run(relay, display, rotation))
+            asyncio.run(run(relay, display, rotation, os.environ.get("QUESTION_SOLVER_ZOOM_ENCODER") == "1"))
     except HTTPError as error:
         error.close()
         LOGGER.error("The relay returned HTTP %s. Check that you deployed the new Worker and used the existing Read key.", error.code)

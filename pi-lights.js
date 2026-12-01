@@ -249,7 +249,7 @@ async function pairCamera(peer, request, signal) {
     throw signal.reason || new Error("Camera pairing stopped");
 }
 
-function cameraMirror(request, report, video, region, reportView) {
+function cameraMirror(request, report, video, region, reportView, stepZoom) {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 240;
@@ -346,6 +346,10 @@ function cameraMirror(request, report, video, region, reportView) {
             if (current !== connection || typeof data !== "string" || data.length > 120) return;
             let message;
             try { message = JSON.parse(data); } catch { return; }
+            if (message?.type === "zoom-step" && [-1, 1].includes(message.direction)) {
+                stepZoom(message.direction);
+                return;
+            }
             if (message?.type !== "view" || !["camera", "answer"].includes(message.view)) return;
             current.view = message.view;
             reportView(message.view);
@@ -393,10 +397,10 @@ function cameraMirror(request, report, video, region, reportView) {
     };
 }
 
-export function connectPi(config, video, region, report, reportView) {
+export function connectPi(config, video, region, report, reportView, stepZoom) {
     const request = relayClient(config.piRelay, config.piKey);
     const lights = config.piLights ? answerLights(request, text => report("lights", text)) : null;
-    const mirror = config.piMirror ? cameraMirror(request, text => report("mirror", text), video, region, reportView) : null;
+    const mirror = config.piMirror ? cameraMirror(request, text => report("mirror", text), video, region, reportView, stepZoom) : null;
     if (lights) report("lights", LIGHTS_READY);
     return {
         answer(result) {

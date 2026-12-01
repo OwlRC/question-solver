@@ -5,6 +5,10 @@ if [[ $EUID -ne 0 ]]; then
     echo 'Run this installer with sudo bash.' >&2
     exit 1
 fi
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --zoom-encoder && $1 != --no-zoom-encoder ) ]]; then
+    echo 'Usage: sudo bash install-preview.sh [--zoom-encoder|--no-zoom-encoder]' >&2
+    exit 1
+fi
 if [[ ! -r /proc/device-tree/model ]] || ! grep -aq '^Raspberry Pi Zero 2 W' /proc/device-tree/model; then
     echo 'Run this command in your Raspberry Pi Zero 2 W terminal.' >&2
     exit 1
@@ -98,6 +102,10 @@ LoadCredential=relay-connection:/etc/question-solver-led-bridge/connection
 TimeoutStartSec=15
 TimeoutStopSec=12
 UNIT
+if [[ ${1:-} == --zoom-encoder ]] ||
+   { [[ $# -eq 0 && -f $dropin ]] && grep -Fxq 'Environment=QUESTION_SOLVER_ZOOM_ENCODER=1' "$dropin"; }; then
+    printf '%s\n' 'Environment=QUESTION_SOLVER_ZOOM_ENCODER=1' >> "$stage/iphone.conf"
+fi
 install -D -m 0644 "$source_dir/receive-preview.py" "$receiver"
 install -D -m 0644 "$stage/iphone.conf" "$dropin"
 systemctl daemon-reload
