@@ -58,9 +58,12 @@ def follow(controller, stop, read):
             if reachable is not True:
                 LOGGER.info("Connected to the Question Solver relay.")
             reachable = True
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
             if reachable is not False:
-                LOGGER.warning("Relay unavailable. Clearing answer lights.")
+                status = f" (HTTP {error.code})" if isinstance(error, HTTPError) else ""
+                LOGGER.warning("Answer-light relay unavailable%s. Clearing answer lights.", status)
+            if isinstance(error, HTTPError):
+                error.close()
             reachable = False
             choice = None
         if not stop.is_set():

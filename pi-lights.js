@@ -2,6 +2,7 @@ const FRAME_INTERVAL = 200;
 const MAX_JPEG_BYTES = 48 * 1024;
 const HEARTBEAT_INTERVAL = 4000;
 const IDENTIFIER = /^[a-f0-9-]{36}$/;
+const LIGHTS_READY = "Answer lights on. Waiting for an A–E answer.";
 
 export function relayOrigin(value) {
     if (!value.trim()) return "";
@@ -15,23 +16,26 @@ export function relayOrigin(value) {
 
 function optionLabels(text) {
     return new Set(Array.from(
-        text.matchAll(/(?:^|[\s;,])(?:\(([A-E])\)|([A-E])[ \t]*(?:[):：、]|[.–—-](?=\s|$)))/gi),
+        text.replace(/\*\*|__/g, "").matchAll(/(?:^|[\s;,])(?:\(([A-E])\)|([A-E])[ \t]*(?:[):：、]|[.–—-](?=\s|$)))/gi),
         match => (match[1] || match[2]).toUpperCase(),
     ));
 }
 
 export function answerLetter(result) {
-    if (!["high", "medium"].includes(result.confidence)) return null;
+    if (!["high", "medium"].includes(String(result.confidence).trim().toLowerCase())) return null;
     const choices = optionLabels(result.question);
     if (choices.size < 2) return null;
 
     const text = result.answer.replace(/\*\*|__/g, "").trim()
         .replace(/^(?:the\s+)?(?:correct\s+)?answer\b(?:\s+is\b)?\s*[:：]?\s*/i, "");
     const prefix = text.match(/^(?:option\s+([A-E])\b|\(([A-E])\)|([A-E])(?:[ \t]*(?:[):：、]|[.–—-](?=\s|$))|$))/i);
-    if (!prefix) return null;
+    const declared = typeof result.choice === "string" ? result.choice.trim().toUpperCase() : "";
+    if (Object.hasOwn(result, "choice") && !choices.has(declared)) return null;
+    if (!prefix && !declared) return null;
 
-    const letter = (prefix[1] || prefix[2] || prefix[3]).toUpperCase();
-    const remainder = text.slice(prefix[0].length).trim();
+    const letter = prefix ? (prefix[1] || prefix[2] || prefix[3]).toUpperCase() : declared;
+    if (declared && declared !== letter) return null;
+    const remainder = text.slice(prefix?.[0].length || 0).trim();
     const otherOptions = Array.from(remainder.matchAll(/\boption\s+([A-E])\b/gi), match => match[1].toUpperCase());
     if (!choices.has(letter) || [...otherOptions, ...optionLabels(remainder)].some(label => label !== letter) ||
         /^(?:[.):：–—-]\s*)?(?:and\b|or\b|[,/+&])\s*\(?[A-E]\b/i.test(remainder)) {
@@ -88,15 +92,17 @@ function answerLights(request, report) {
     let sending = false;
     let stopped = false;
     let blocked = false;
+    let testTimer = null;
+    const selected = () => testTimer === null ? choice : "B";
 
     function sendChoice(keepalive = false) {
-        return request("/state", "PUT", { session, sequence: ++sequence, choice }, keepalive);
+        return request("/state", "PUT", { session, sequence: ++sequence, choice: selected() }, keepalive);
     }
 
     async function flush() {
         if (stopped || blocked || sending || !queued) return;
         queued = false;
-        if (!session && (choice === null || document.hidden)) return;
+        if (!session && (selected() === null || document.hidden)) return;
         sending = true;
         let retry = false;
         let sentSequence = null;
@@ -107,10 +113,14 @@ function answerLights(request, report) {
                 session = data.session;
             }
             if (!stopped) {
+                const sent = selected();
                 const pending = sendChoice();
                 sentSequence = sequence;
                 await pending;
-                report("");
+                if (!stopped && sentSequence === sequence && sent === selected()) {
+                    report(testTimer !== null ? "Test sent. Check the yellow LED." :
+                        sent ? `Answer light ${sent} sent to the Pi.` : LIGHTS_READY);
+                }
             }
         } catch (error) {
             const superseded = error.status === 409 && sentSequence !== sequence;
@@ -126,16 +136,22 @@ function answerLights(request, report) {
         if (queued && !retry) void flush();
     }
 
-    function clear() {
-        const needsClear = choice !== null;
+    function clear(stopTest = false) {
+        const needsClear = selected() !== null;
         choice = null;
+        if (stopTest) {
+            clearTimeout(testTimer);
+            testTimer = null;
+        }
+        if (testTimer !== null) return;
         queued = false;
         // A higher sequence prevents an in-flight answer from replacing the clear.
         if (needsClear && session && !blocked) void sendChoice(true).catch(() => {});
+        if (!blocked && needsClear) report(LIGHTS_READY);
     }
 
     const timer = setInterval(() => {
-        if (!document.hidden && choice !== null) queued = true;
+        if (!document.hidden && selected() !== null) queued = true;
         void flush();
     }, HEARTBEAT_INTERVAL);
 
@@ -143,16 +159,32 @@ function answerLights(request, report) {
         select(result) {
             if (document.hidden || stopped) return;
             const next = answerLetter(result);
-            if (!next) { clear(); return; }
+            if (!next) {
+                clear();
+                if (!blocked && testTimer === null) report("This result has no verified A–E answer light.");
+                return;
+            }
             choice = next;
             queued = true;
             void flush();
         },
         clear,
+        test() {
+            if (document.hidden || stopped || blocked) return;
+            clearTimeout(testTimer);
+            report("Sending a yellow-light test…");
+            testTimer = setTimeout(() => {
+                testTimer = null;
+                queued = true;
+                void flush();
+            }, 7000);
+            queued = true;
+            void flush();
+        },
         close() {
             stopped = true;
             clearInterval(timer);
-            clear();
+            clear(true);
         },
     };
 }
@@ -193,7 +225,7 @@ async function pairCamera(peer, request, signal) {
     throw signal.reason || new Error("Camera pairing stopped");
 }
 
-function cameraMirror(request, report, video, region) {
+function cameraMirror(request, report, video, region, reportView) {
     const canvas = document.createElement("canvas");
     canvas.width = 320;
     canvas.height = 240;
@@ -203,6 +235,13 @@ function cameraMirror(request, report, video, region) {
     let retry = null;
     let retryDelay = 4000;
     let encoding = false;
+    let answer = null;
+
+    function sendControl(message) {
+        if (connection?.control.readyState === "open") {
+            connection.control.send(JSON.stringify(message));
+        }
+    }
 
     async function sendFrame(current) {
         const { channel } = current;
@@ -233,6 +272,7 @@ function cameraMirror(request, report, video, region) {
     function disconnect() {
         const current = connection;
         connection = null;
+        reportView(null);
         if (!current) return;
         clearTimeout(current.deadline);
         clearInterval(current.frames);
@@ -253,16 +293,17 @@ function cameraMirror(request, report, video, region) {
     async function connect() {
         if (!active || connection) return;
         report("Connecting to your Pi screen…");
-        let peer, channel;
+        let peer, channel, control;
         try {
             peer = new RTCPeerConnection({ iceServers: [] });
             channel = peer.createDataChannel("camera-preview", { ordered: false, maxRetransmits: 0 });
+            control = peer.createDataChannel("waveshare-control");
         } catch {
             peer?.close();
             report("This browser cannot mirror the camera.");
             return;
         }
-        const current = { peer, channel, abort: new AbortController(), frames: null };
+        const current = { peer, channel, control, abort: new AbortController(), frames: null, view: null };
         connection = current;
         const unavailable = "Screen disconnected. Check that the Pi and iPhone are on the same Wi-Fi.";
         current.deadline = setTimeout(() => reconnect(current, unavailable), 20000);
@@ -270,12 +311,27 @@ function cameraMirror(request, report, video, region) {
             if (current !== connection) return;
             clearTimeout(current.deadline);
             retryDelay = 4000;
-            report("Camera live on the Pi screen");
+            if (!current.view) report("Camera live on the Pi screen");
             current.frames = setInterval(() => void sendFrame(current), FRAME_INTERVAL);
             void sendFrame(current);
         };
         channel.onclose = () => reconnect(current, unavailable);
         channel.onerror = () => reconnect(current, unavailable);
+        control.onopen = () => { if (current === connection && answer) sendControl(answer); };
+        control.onmessage = ({data}) => {
+            if (current !== connection || typeof data !== "string" || data.length > 120) return;
+            let message;
+            try { message = JSON.parse(data); } catch { return; }
+            if (message?.type !== "view" || !["camera", "answer"].includes(message.view)) return;
+            current.view = message.view;
+            reportView(message.view);
+            report(message.view === "answer" ? "Question and answer on the Pi screen" : "Camera live on the Pi screen");
+        };
+        control.onclose = () => {
+            if (current !== connection) return;
+            reportView(null);
+            if (channel.readyState === "open") report("Camera live. Install the latest Pi update to switch views.");
+        };
         peer.onconnectionstatechange = () => {
             if (["disconnected", "failed"].includes(peer.connectionState)) reconnect(current, unavailable);
         };
@@ -305,18 +361,30 @@ function cameraMirror(request, report, video, region) {
             disconnect();
             report("");
         },
+        showAnswer(result) {
+            answer = { type: "answer", question: result.question.slice(0, 1600), answer: result.answer.slice(0, 800) };
+            sendControl(answer);
+        },
+        toggleView: () => sendControl({ type: "toggle" }),
     };
 }
 
-export function connectPi(config, video, region, report) {
+export function connectPi(config, video, region, report, reportView) {
     const request = relayClient(config.piRelay, config.piKey);
     const lights = config.piLights ? answerLights(request, text => report("lights", text)) : null;
-    const mirror = config.piMirror ? cameraMirror(request, text => report("mirror", text), video, region) : null;
+    const mirror = config.piMirror ? cameraMirror(request, text => report("mirror", text), video, region, reportView) : null;
+    if (lights) report("lights", LIGHTS_READY);
     return {
-        answer: result => lights?.select(result),
+        answer(result) {
+            lights?.select(result);
+            mirror?.showAnswer(result);
+        },
+        showAnswer: result => mirror?.showAnswer(result),
+        toggleView: () => mirror?.toggleView(),
+        testLights: () => lights?.test(),
         clear: () => lights?.clear(),
         startCamera: () => mirror?.start(),
-        stop() { lights?.clear(); mirror?.stop(); },
+        stop() { lights?.clear(true); mirror?.stop(); },
         close() { lights?.close(); mirror?.stop(); },
     };
 }

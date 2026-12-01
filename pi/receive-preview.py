@@ -1,6 +1,8 @@
-"""Display the iPhone camera on the Pi's existing Waveshare screen."""
+"""Display the iPhone camera or latest answer on the Waveshare screen."""
 import argparse
 import asyncio
+from contextlib import ExitStack, closing
+from functools import lru_cache
 from io import BytesIO
 import json
 import logging
@@ -10,19 +12,21 @@ import re
 import signal
 import socket
 import sys
+from textwrap import wrap
 from time import monotonic
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.exceptions import InternalError, InvalidAccessError, InvalidStateError, OperationError
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 SIZE = (320, 240)
 FRAME_LIMIT = 48 * 1024
 POLL_SECONDS = 3
 STALE_SECONDS = 2
 SIGNAL_LIMIT = 32 * 1024
+CONTROL_LIMIT = 12 * 1024
 OFFER_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 LOGGER = logging.getLogger(__name__)
 
@@ -96,16 +100,97 @@ def screen_output(display, rotation):
     return show
 
 
+@lru_cache(maxsize=2)
+def display_font(size):
+    return ImageFont.truetype("DejaVuSansMono.ttf", size)
+
+
+def display_lines(text, columns, maximum):
+    lines = wrap(text, width=columns)
+    if len(lines) > maximum:
+        lines = lines[:maximum]
+        lines[-1] = lines[-1][:columns - 1].rstrip() + "…"
+    return lines
+
+
+def answer_image(result):
+    image = Image.new("RGB", SIZE, "#f5f8ff")
+    draw = ImageDraw.Draw(image)
+    title = display_font(17)
+    font = display_font(15)
+    draw.rectangle((0, 0, SIZE[0], 32), fill="#dbe9fc")
+    draw.text((12, 16), "Question and answer", font=title, fill="#142744", anchor="lm")
+    if not result:
+        draw.text((12, 56), "Waiting for a question", font=font, fill="#142744")
+        return image
+    question, answer = result
+    columns = int((SIZE[0] - 24) / font.getlength("M"))
+    answer_lines = display_lines(answer, columns, 4)
+    answer_top = SIZE[1] - 14 - (len(answer_lines) + 1) * 19
+    question_lines = display_lines(question or "Question received", columns, (answer_top - 52) // 19)
+    for index, line in enumerate(question_lines):
+        draw.text((12, 42 + index * 19), line, font=font, fill="#142744")
+    draw.rounded_rectangle((6, answer_top - 5, 313, 233), radius=6, fill="#d3eee7")
+    draw.text((12, answer_top), "Answer", font=title, fill="#145749")
+    for index, line in enumerate(answer_lines, 1):
+        draw.text((12, answer_top + index * 19), line, font=font, fill="#142744")
+    return image
+
+
 class Preview:
     def __init__(self, show):
         self.show = show
         self.changed = asyncio.Event()
         self.latest = None
+        self.received_at = 0.0
+        self.view = "camera"
+        self.result = None
+        self.control = None
+        self.revision = 0
+
+    def sync_view(self):
+        if self.control is not None and self.control.readyState == "open":
+            self.control.send(json.dumps({"type": "view", "view": self.view}))
+
+    def toggle(self):
+        self.view = "answer" if self.view == "camera" else "camera"
+        self.revision += 1
+        self.changed.set()
+        self.sync_view()
+
+    def reset(self):
+        self.control = None
+        self.latest = None
+        self.result = None
+        self.view = "camera"
+        self.revision += 1
+        self.changed.set()
+
+    def receive_control(self, message):
+        if not isinstance(message, str) or len(message) > CONTROL_LIMIT:
+            return
+        try:
+            payload = json.loads(message)
+        except (ValueError, RecursionError):
+            return
+        if not isinstance(payload, dict):
+            return
+        if payload.get("type") == "toggle":
+            self.toggle()
+            return
+        question, answer = payload.get("question"), payload.get("answer")
+        if payload.get("type") != "answer" or not isinstance(question, str) or not isinstance(answer, str):
+            return
+        self.result = (question[:1600], answer[:800])
+        self.revision += 1
+        self.changed.set()
 
     def receive(self, data):
         if isinstance(data, bytes) and 0 < len(data) <= FRAME_LIMIT:
             self.latest = data
-            self.changed.set()
+            self.received_at = monotonic()
+            if self.view == "camera":
+                self.changed.set()
 
     def render(self, data):
         frame = decode_jpeg(data)
@@ -120,9 +205,22 @@ class Preview:
         await asyncio.to_thread(self.show, waiting)
         notify_ready()
         last_shown = None
+        shown_revision = -1
         while not stop.is_set():
-            data, self.latest = self.latest, None
             self.changed.clear()
+            if self.view == "answer":
+                if self.revision != shown_revision:
+                    shown_revision = self.revision
+                    await asyncio.to_thread(self.show, answer_image(self.result))
+                if not stop.is_set():
+                    await self.changed.wait()
+                continue
+            if shown_revision != -1:
+                shown_revision = -1
+                last_shown = 0
+            data, self.latest = self.latest, None
+            if monotonic() - self.received_at >= STALE_SECONDS:
+                data = None
             if data is not None and await asyncio.to_thread(self.render, data):
                 last_shown = monotonic()
             if last_shown is not None and monotonic() - last_shown >= STALE_SECONDS:
@@ -146,7 +244,7 @@ class Receiver:
 
     async def close(self):
         peer, self.peer = self.peer, None
-        self.preview.latest = None
+        self.preview.reset()
         if peer is not None:
             await peer.close()
 
@@ -157,14 +255,31 @@ class Receiver:
 
         @peer.on("datachannel")
         def watch(channel):
-            if channel.label != "camera-preview":
-                channel.close()
-                return
+            if channel.label == "camera-preview":
+                @channel.on("message")
+                def receive(data):
+                    if self.peer is peer:
+                        self.preview.receive(data)
+            elif channel.label == "waveshare-control" and self.preview.control is None:
+                self.preview.control = channel
+                self.preview.sync_view()
 
-            @channel.on("message")
-            def receive(data):
-                if self.peer is peer:
-                    self.preview.receive(data)
+                @channel.on("open")
+                def sync():
+                    if self.peer is peer:
+                        self.preview.sync_view()
+
+                @channel.on("message")
+                def control(data):
+                    if self.peer is peer:
+                        self.preview.receive_control(data)
+
+                @channel.on("close")
+                def reset():
+                    if self.peer is peer:
+                        self.preview.reset()
+            else:
+                channel.close()
 
         try:
             # ICE gathering is local. The timeout also bounds resolution of
@@ -229,9 +344,18 @@ async def run(relay, display, rotation):
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, shut_down)
     receiver = Receiver(relay, preview)
-    async with asyncio.TaskGroup() as tasks:
-        tasks.create_task(preview.follow(stop))
-        tasks.create_task(receiver.follow(stop))
+    with ExitStack() as controls:
+        try:
+            from gpiozero import Button
+            from gpiozero.pins.lgpio import LGPIOFactory
+            factory = controls.enter_context(closing(LGPIOFactory()))
+            button = controls.enter_context(Button(21, pull_up=True, bounce_time=0.05, pin_factory=factory))
+            button.when_pressed = lambda: loop.call_soon_threadsafe(preview.toggle)
+        except (ImportError, OSError, RuntimeError, ValueError) as error:
+            LOGGER.warning("Could not open the wired view button: %s", error)
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(preview.follow(stop))
+            tasks.create_task(receiver.follow(stop))
 
 
 def main():

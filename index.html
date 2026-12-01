@@ -102,7 +102,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple
 .err{background:color-mix(in srgb,#e11d48 10%,var(--card));border-color:color-mix(in srgb,#e11d48 35%,var(--line))}
 
 /* bottom bar */
-.bar{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px;align-items:center;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:44px 44px 1.4fr 1fr;gap:10px;align-items:center;padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
 .btn{min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;padding:0 8px}
 .btn.main{background:var(--accent);border-color:var(--accent);color:#fff;font-size:17px}
 .btn.main.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
@@ -110,6 +110,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple
 .btn:disabled{opacity:.45}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .btn svg{width:20px;height:20px}
+.btn.icon{width:44px;min-height:44px;padding:0;border-radius:13px}
+.btn.icon[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
 
 /* settings */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:10}
@@ -187,9 +189,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   </main>
 
   <nav class="bar">
-    <button class="btn" id="setBtn" type="button" aria-label="Settings">
+    <button class="btn icon" id="setBtn" type="button" aria-label="Settings" title="Settings">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      Settings
+    </button>
+    <button class="btn icon" id="piViewBtn" type="button" aria-label="Switch Waveshare view" title="Switch Waveshare view" aria-pressed="false" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
     </button>
     <button class="btn main" id="startBtn" type="button">Start</button>
     <button class="btn" id="snapBtn" type="button" disabled>
@@ -244,6 +248,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       </div>
       <div class="toggle"><label for="piLights">Use the answer lights</label><input type="checkbox" id="piLights"></div>
       <div class="toggle"><label for="piMirror">Show the rear camera on the Pi screen</label><input type="checkbox" id="piMirror"></div>
+      <button class="btn" id="piTestLights" type="button">Test yellow answer light</button>
+      <p class="hidden" id="piLightTestStatus" role="status"></p>
       <p>For the screen, connect the iPhone and Pi to the same Wi-Fi and keep this page open.</p>
       <p class="hidden" id="piError" role="alert"></p>
     </div>
@@ -300,13 +306,15 @@ let stream = null, timer = null, wakeLock = null, starting = false, pi = null;
 let zoom = store.get('zoom', 1), zMin = 1, zMax = 4, hwZoom = false, track = null;
 let prev = null, lastSent = null, steady = 0, busy = false, cooldownUntil = 0;
 let history = [], current = null, solved = 0, aborter = null;
+let latestAnswer = null;
 
 const SAMPLE_MS = 400, STEADY_NEEDED = 3;
 const SYSTEM = `You look at a photo taken with a phone camera of a screen, worksheet, book or whiteboard.
 Find the main question in the image. If several are visible, pick the most prominent or centered one. If it has multiple parts, answer every part.
 Solve it carefully and correctly.
 Reply with ONLY a JSON object, no code fences, in this exact shape:
-{"found": true, "question": "the question as written, including any answer choices", "answer": "the final answer, short and direct. For multiple choice give the letter and the option text", "explanation": "a clear step-by-step explanation a student can learn from, 2 to 8 short steps or sentences. Put each step on its own line starting with '1.', '2.' etc. Use $...$ for math", "confidence": "high"}
+{"found": true, "question": "the question as written, including any answer choices", "answer": "the final answer, short and direct. For multiple choice start with its label, for example B. Four", "choice": "B", "explanation": "a clear step-by-step explanation a student can learn from, 2 to 8 short steps or sentences. Put each step on its own line starting with '1.', '2.' etc. Use $...$ for math", "confidence": "high"}
+Set choice to a single letter A through E only for a readable question with one answer among explicitly labeled choices. Otherwise set it to null.
 confidence is "high", "medium" or "low".
 If there is no readable question in the image, reply {"found": false, "question": "", "answer": "", "explanation": "", "confidence": "low"}.`;
 
@@ -318,12 +326,23 @@ function piStatus(device, text){
   const status = $(device === 'mirror' ? 'piMirrorStatus' : 'piLightsStatus');
   status.textContent = text;
   status.classList.toggle('hidden', !text);
+  if (device === 'lights'){
+    $('piLightTestStatus').textContent = text;
+    $('piLightTestStatus').classList.toggle('hidden', !text);
+  }
+}
+function piView(view){
+  $('piViewBtn').disabled = !view;
+  $('piViewBtn').setAttribute('aria-pressed', String(view === 'answer'));
 }
 function setupPi(){
   pi?.close();
   piStatus('lights', ''); piStatus('mirror', '');
+  piView(null);
   pi = cfg.piRelay && cfg.piKey && (cfg.piLights || cfg.piMirror)
-    ? connectPi(cfg, video, region, piStatus) : null;
+    ? connectPi(cfg, video, region, piStatus, piView) : null;
+  if (pi && !cfg.piLights) piStatus('lights', 'Answer lights are off. Turn them on in Settings.');
+  if (latestAnswer) pi?.showAnswer(latestAnswer);
   if (stream && !document.hidden) pi?.startCamera();
 }
 function setMeter(p){ $('meter').style.width = Math.max(0, Math.min(100, p)) + '%'; }
@@ -532,6 +551,7 @@ async function solve(manual, imageB64){
     showResult(r); renderHistory();
     if (cfg.vib && navigator.vibrate) navigator.vibrate(60);
     setStatus('watch', 'Solved. Watching for the next one');
+    latestAnswer = r;
     if (stream) pi?.answer(r);
   }catch(e){
     if (e.name === 'AbortError') return;
@@ -677,6 +697,14 @@ function closeSettings(){ $('modal').classList.remove('open'); stopLearning(); }
 $('startBtn').addEventListener('click', () => stream ? stop() : start(false));
 $('snapBtn').addEventListener('click', () => { if (stream) solve(true); });
 $('setBtn').addEventListener('click', openSettings);
+$('piViewBtn').addEventListener('click', () => pi?.toggleView());
+$('piTestLights').addEventListener('click', () => {
+  if (!cfg.piLights || !$('piLights').checked || !pi){
+    piStatus('lights', 'Turn on Use the answer lights and tap Save. Then reopen Settings to test.');
+    return;
+  }
+  pi.testLights();
+});
 $('learnBtn').addEventListener('click', () => learning ? stopLearning() : startLearning());
 // keep focus off buttons so Enter/Space from a remote never "clicks" Pause by accident
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.closest('#modal')) b.blur(); });

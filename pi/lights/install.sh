@@ -12,6 +12,7 @@ fi
 
 source_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 unit=vision-solver-leds.service
+config=/etc/question-solver-led-bridge/connection
 if [[ ! -f /opt/vision-solver/led_output.py || ! -f /opt/vision-solver/output_feed.py ]] ||
    [[ $(systemctl show -P LoadState "$unit") != loaded ]]; then
     echo 'This kit needs the Vision Solver lights already installed on this Pi.' >&2
@@ -32,23 +33,27 @@ if [[ $# -eq 1 && $1 == --test-lights ]]; then
     /usr/bin/python3 "$source_dir/receive.py" --test-lights
     exit 0
 fi
-if [[ $# -gt 0 || ! -t 0 ]]; then
-    echo 'Run the installer in an interactive Pi terminal.' >&2
-    exit 1
-fi
-
-read -r -p 'Cloudflare relay URL: ' relay_url
-read -r -s -p 'Read key (hidden): ' read_key
-echo
-
 stage=$(mktemp -d /tmp/question-solver-leds.XXXXXXXX)
 trap 'rm -rf -- "$stage"' EXIT
 umask 077
-printf '%s\n%s\n' "$relay_url" "$read_key" > "$stage/connection"
-unset read_key
+if [[ $# -eq 1 && $1 == --reuse-connection ]]; then
+    if [[ ! -f $config ]]; then
+        echo 'No saved relay connection. Run the installer without --reuse-connection.' >&2
+        exit 1
+    fi
+    install -m 0600 "$config" "$stage/connection"
+elif [[ $# -eq 0 && -t 0 ]]; then
+    read -r -p 'Cloudflare relay URL: ' relay_url
+    read -r -s -p 'Read key (hidden): ' read_key
+    echo
+    printf '%s\n%s\n' "$relay_url" "$read_key" > "$stage/connection"
+    unset read_key
+else
+    echo 'Run the installer in an interactive Pi terminal, or use --reuse-connection.' >&2
+    exit 1
+fi
 /usr/bin/python3 "$source_dir/receive.py" --check "$stage/connection"
 
-config=/etc/question-solver-led-bridge/connection
 dropin=/etc/systemd/system/vision-solver-leds.service.d/90-question-solver-relay.conf
 receiver=/opt/question-solver-led-bridge/receive.py
 managed_files=("$config" "$dropin" "$receiver")

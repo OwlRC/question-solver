@@ -1,8 +1,18 @@
 # Question Solver Pi
 
-Open Question Solver Pi in Safari on your iPhone. The Waveshare 2-inch screen shows the iPhone's live rear camera view. The Pi lights up the letter of the answer that Question Solver finds.
+Open Question Solver Pi in Safari on your iPhone. The Waveshare shows the live rear camera or the latest question and answer. The five lights show the answer letter.
 
-If your installer already showed **The Waveshare is ready for the iPhone**, go to [Step 4](#4-open-the-camera-on-your-iphone). For the CamKix remote, go to [Step 5](#5-set-up-a-bluetooth-remote).
+## Update an already installed Pi
+
+Copy the new setup ZIP to the Pi as shown in [Step 3](#3-install-the-iphone-camera-preview-on-the-pi). Then paste these three commands in the Pi terminal.
+
+```bash
+unzip -o ~/question-solver-pi.zip -d ~
+sudo bash ~/question-solver-pi/pi/install-preview.sh
+sudo bash ~/question-solver-pi/pi/lights/install.sh --reuse-connection
+```
+
+The second command installs the screen switch. The third checks your saved relay connection and restarts the answer-light service. Wait for **The Waveshare is ready for the iPhone** and **Answer lights connected**. Reload the private app in Safari and go to [Step 4](#4-open-the-camera-on-your-iphone).
 
 ## Wiring reference
 
@@ -95,13 +105,26 @@ This update uses your existing **LED_DB** binding and the same **Read** and **Wr
 
 ## 4. Open the camera on your iPhone
 
-1. In Safari, open [Question Solver Pi](https://owlrc-question-solver-pi.fssmelo.chatgpt.site), sign in with your ChatGPT account, and tap **Settings**.
+1. In Safari, open [Question Solver Pi](https://owlrc-question-solver-pi.fssmelo.chatgpt.site), sign in with your ChatGPT account, and tap the **gear icon**.
 2. Under **Raspberry Pi**, enter your **Cloudflare Write key**. This is the value you saved as `LED_WRITE_TOKEN`. The app address is already filled in.
 3. Turn on **Show the rear camera on the Pi screen** and **Use the answer lights**. For question solving, enter your **Anthropic API key** at the top of Settings and turn on **Auto-solve new questions**. Tap **Save**.
 4. Tap **Start** if the camera has not already started. Tap **Allow** if Safari asks to use the camera. Keep this page open. The phone should say **Camera live on the Pi screen**, and the Waveshare should show the same view.
-5. Aim at a clear multiple-choice practice question. Tap **Solve** or hold still with auto-solve on. When Question Solver returns one A–E answer, the matching light should turn on. Tap **Pause** to stop the preview and turn the lights off.
+5. Aim at a clear multiple-choice practice question. Tap **Solve** or hold still with auto-solve on. When Question Solver returns one A–E answer, the matching light should turn on.
+6. Tap the **display icon** beside the gear, or press the **wired ELEGOO button**, to see the latest question and answer on the Waveshare. Press either again to return to the camera. The iPhone camera keeps running in both views. Tap **Pause** to stop the camera and turn the answer lights off.
 
 The Pi starts its screen and lights automatically when you plug it in. After setup you only need your iPhone and Pi. If the phone sees the camera and the Waveshare says **Waiting for iPhone**, check that both devices are on the same home Wi-Fi and that the app is still open on your iPhone.
+
+### Test the answer lights
+
+In Safari, tap the gear. Turn on **Use the answer lights** and tap **Save** if needed. Reopen the gear and tap **Test yellow answer light**. The app should say **Test sent. Check the yellow LED.** The yellow light should turn on briefly.
+
+If the app says the test was sent and the LED stays dark, run this in the Pi terminal. The five LEDs should light in order from red to white.
+
+```bash
+sudo bash ~/question-solver-pi/pi/lights/install.sh --test-lights
+```
+
+If all five light locally, use the relay reconnect command in **Update an already installed Pi** and repeat the Safari test.
 
 ## 5. Set up a Bluetooth remote
 
@@ -113,9 +136,10 @@ If the iPhone shows its volume slider and **Last key received** stays the same, 
 
 ## Test the wired button
 
-After installing the preview, paste this into the Pi terminal and press the wired button within 25 seconds.
+With a question solved in Safari, press the wired button. The Waveshare should switch views. To test the wiring separately, stop the preview service while the test uses GPIO21. Press the button within 25 seconds, then start the service again.
 
 ```bash
+sudo systemctl stop vision-solver-preview.service
 sudo /usr/bin/python3 - <<'PY'
 from gpiozero import Button
 
@@ -126,9 +150,10 @@ with Button(21, pull_up=True, bounce_time=0.05) as button:
     else:
         print('No press detected.')
 PY
+sudo systemctl start vision-solver-preview.service
 ```
 
-**Button detected** confirms the wiring. The current iPhone build uses **Start** and **Pause** in Safari. Assigning the wired button an action requires a Pi software update.
+**Button detected** confirms the Pi received a press. Restarting the preview returns the screen to the live camera view.
 
 ## How the screen works
 
