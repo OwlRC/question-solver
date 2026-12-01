@@ -131,6 +131,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .remote p{margin:0 0 10px;font-size:14px;color:var(--muted)}
 .keyline{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:6px 0;border-top:1px solid var(--line)}
 .keyline b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right}
+.remote-slot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.remote-slot span,.remote-slot small{display:block;overflow-wrap:anywhere}
+.remote-slot span{font-size:14px;font-weight:600}
+.remote-slot small{color:var(--muted);margin-top:3px}
+.remote-slot .btn{width:auto;min-height:44px;margin:0}
+.remote .field{margin:8px 0 12px}
 .remote .btn.learning{background:var(--accent);border-color:var(--accent);color:#fff}
 .piStatus{margin:0 0 10px;font-size:14px;color:var(--muted)}
 .hidden{display:none!important}
@@ -253,14 +259,44 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <p>For the screen, connect the iPhone and Pi to the same Wi-Fi and keep this page open.</p>
       <p class="hidden" id="piError" role="alert"></p>
     </div>
-    <div class="remote">
+    <div class="remote" id="remoteSettings">
       <h3>Bluetooth remote</h3>
-      <p>Pair the remote with your phone in Bluetooth settings first. Then tap <b>Set remote button</b> and press the button on your remote. Enter, Space, page-turner and media keys work without setup.</p>
-      <button class="btn" id="learnBtn" type="button">Set remote button</button>
-      <div class="keyline"><span>Remote button</span><b id="learned">Not set</b></div>
+      <p>Tap <b>Set</b> next to an action, press a different remote button for each action, then tap <b>Save</b>.</p>
+      <div class="remote-slot">
+        <div><span>Switch Waveshare view</span><small data-remote-key="view">Not set</small></div>
+        <button class="btn" type="button" data-set-remote="view" aria-label="Set Switch Waveshare view button">Set</button>
+        <button class="btn" type="button" data-clear-remote="view" aria-label="Clear Switch Waveshare view button">Clear</button>
+      </div>
+      <div class="remote-slot">
+        <div><span>Start / Pause camera</span><small data-remote-key="camera">Not set</small></div>
+        <button class="btn" type="button" data-set-remote="camera" aria-label="Set Start or Pause button">Set</button>
+        <button class="btn" type="button" data-clear-remote="camera" aria-label="Clear Start or Pause button">Clear</button>
+      </div>
+      <div class="remote-slot">
+        <div><span>Solve</span><small data-remote-key="solve">Not set</small></div>
+        <button class="btn" type="button" data-set-remote="solve" aria-label="Set Solve button">Set</button>
+        <button class="btn" type="button" data-clear-remote="solve" aria-label="Clear Solve button">Clear</button>
+      </div>
+      <div class="remote-slot">
+        <div><span>Fourth button</span><small data-remote-key="extra">Not set</small></div>
+        <button class="btn" type="button" data-set-remote="extra" aria-label="Set fourth button">Set</button>
+        <button class="btn" type="button" data-clear-remote="extra" aria-label="Clear fourth button">Clear</button>
+      </div>
+      <div class="field">
+        <label for="remoteExtraAction">Fourth button action</label>
+        <select id="remoteExtraAction">
+          <option value="settings">Open Settings</option>
+          <option value="start">Start camera</option>
+          <option value="pause">Pause camera</option>
+          <option value="camera">Start / Pause camera</option>
+          <option value="view">Switch Waveshare view</option>
+          <option value="solve">Solve</option>
+        </select>
+      </div>
+      <p id="remoteLearnStatus" class="hidden" role="status"></p>
       <div class="keyline"><span>Last key received</span><b id="lastKey">None yet</b></div>
       <div class="toggle"><label for="mediaT">Listen for media buttons (play/pause, next)</label><input type="checkbox" id="mediaT"></div>
-      <small style="display:block;color:var(--muted);font-size:13px">Turn on if your remote controls music. The app plays silent audio so the phone sends media buttons to it. May pause your music.</small>
+      <small style="display:block;color:var(--muted);font-size:13px">For Play/Pause or track buttons, turn this on and save before assigning them. The app plays silent audio and may pause your music.</small>
     </div>
     <div class="field">
       <div class="toggle"><label for="dbgT">Show detection numbers</label><input type="checkbox" id="dbgT"></div>
@@ -290,6 +326,7 @@ const cfg = {
   autostart: store.get('autostart', true),
   dbg: store.get('dbg', false),
   remoteKey: store.get('remoteKey', ''),
+  remoteBindings: store.get('remoteBindings', null),
   media: store.get('media', false),
   piRelay: store.get('piRelay', location.hostname.endsWith('.workers.dev') ? location.origin : ''),
   piKey: store.get('piKey', ''),
@@ -314,7 +351,8 @@ Find the main question in the image. If several are visible, pick the most promi
 Solve it carefully and correctly.
 Reply with ONLY a JSON object, no code fences, in this exact shape:
 {"found": true, "question": "the question as written, including any answer choices", "answer": "the final answer, short and direct. For multiple choice start with its label, for example B. Four", "choice": "B", "explanation": "a clear step-by-step explanation a student can learn from, 2 to 8 short steps or sentences. Put each step on its own line starting with '1.', '2.' etc. Use $...$ for math", "confidence": "high"}
-Transcribe explicit option labels in question as "A. text", "B. text", and so on. For explicitly lettered options, including a lettered True/False pair, set choice to the single correct letter A through E if the question is readable and has one answer. Start answer with that letter and the option text. For an unlabeled True/False question, include the True/False prompt or both unlabeled options in question, set answer to just "True" or "False", and set choice to null. Also set choice to null whenever there is no single correct labeled option.
+For multiple choice, transcribe the choices in question, one per line, using the format "A. text", "B. text", and so on. Keep any letters printed next to the options, including a lettered True/False pair. If there are two to five readable, unlabeled choices stacked vertically, assign letters in their original top-to-bottom order: the first is A, the second is B, the third is C, the fourth is D, and the fifth is E. Empty radio buttons or checkboxes are not labels. Keep every choice in its original position, even if a later choice is correct. For one correct option, set choice to its single letter A through E and start answer with that letter and the option text. If the list is cut off, the order is unclear, or there is no single correct letter, set choice to null instead of guessing a position.
+For an unlabeled True/False question, use the original question and both unlabeled options or the True/False prompt in question, set answer to just "True" or "False", and set choice to null. This is the exception to assigning letters by position.
 confidence is "high", "medium" or "low".
 If there is no readable question in the image, reply {"found": false, "question": "", "answer": "", "explanation": "", "confidence": "low"}.`;
 
@@ -634,29 +672,91 @@ function stop(){
 // ---- Bluetooth remote ----
 const DEFAULT_KEYS = ['Enter', 'NumpadEnter', 'Space', ' ', 'AudioVolumeUp', 'AudioVolumeDown', 'VolumeUp', 'VolumeDown',
   'MediaPlayPause', 'MediaPlay', 'MediaTrackNext', 'MediaTrackPrevious', 'PageDown', 'PageUp', 'ArrowRight', 'ArrowDown', 'Camera'];
-let learning = false, lastRemote = 0;
-const keyName = e => (e.code && e.code !== 'Unidentified' ? e.code : '') || (e.key && e.key !== 'Unidentified' ? e.key : '') || ('keyCode ' + e.keyCode);
-function startLearning(){ learning = true; $('learnBtn').textContent = 'Press the remote button now…'; $('learnBtn').classList.add('learning'); }
-function stopLearning(){ learning = false; $('learnBtn').textContent = 'Set remote button'; $('learnBtn').classList.remove('learning'); }
-function remoteFire(src){
-  const now = Date.now(); if (now - lastRemote < 800) return; lastRemote = now;
-  if (!stream){ start(false); return; }
-  setStatus('solve', 'Remote pressed');
-  solve(true);
+const REMOTE_SLOTS = {view:'Switch Waveshare view', camera:'Start / Pause camera', solve:'Solve', extra:'Fourth button'};
+const REMOTE_TARGETS = {view:'piViewBtn', camera:'startBtn', solve:'snapBtn', settings:'setBtn', start:'startBtn', pause:'startBtn'};
+const MEDIA_ACTIONS = ['play', 'pause', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward', 'stop'];
+const MEDIA_KEY_ALIASES = new Map([
+  ['MediaPlayPause', 'media:playpause'], ['MediaPlay', 'media:playpause'], ['MediaPause', 'media:playpause'],
+  ['MediaTrackNext', 'media:nexttrack'], ['MediaTrackPrevious', 'media:previoustrack'], ['MediaStop', 'media:stop']
+]);
+const REMOTE_KEY_LABELS = {
+  'media:playpause':'Play / Pause', 'media:nexttrack':'Next track', 'media:previoustrack':'Previous track',
+  'media:seekforward':'Seek forward', 'media:seekbackward':'Seek backward', 'media:stop':'Stop'
+};
+let learning = null, remoteDraft = null, remoteChanged = false;
+let lastRemoteAction = null, lastRemoteAt = 0;
+
+function canonicalKey(key){
+  if (key === ' ' || key === 'Spacebar') return 'Space';
+  if (/^[a-z]$/i.test(key)) return `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key)) return `Digit${key}`;
+  return MEDIA_KEY_ALIASES.get(key) || key;
+}
+function keyLabel(key){
+  return Object.hasOwn(REMOTE_KEY_LABELS, key) ? REMOTE_KEY_LABELS[key] : key.replace(/^(?:Key|Digit)([A-Z0-9])$/, '$1');
+}
+function remoteLearnStatus(text){
+  $('remoteLearnStatus').textContent = text;
+  $('remoteLearnStatus').classList.toggle('hidden', !text);
+}
+function renderRemoteSettings(){
+  for (const slot of Object.keys(REMOTE_SLOTS)){
+    const key = remoteDraft?.[slot] || '';
+    const set = document.querySelector(`[data-set-remote="${slot}"]`);
+    document.querySelector(`[data-remote-key="${slot}"]`).textContent = key ? keyLabel(key) : 'Not set';
+    document.querySelector(`[data-clear-remote="${slot}"]`).classList.toggle('hidden', !key);
+    set.textContent = learning === slot ? 'Cancel' : 'Set';
+    set.classList.toggle('learning', learning === slot);
+  }
+}
+function stopLearning(){
+  learning = null;
+  remoteLearnStatus('');
+  renderRemoteSettings();
+}
+function remoteFire(action, legacy){
+  if (!Object.hasOwn(REMOTE_TARGETS, action)) return;
+  if ((action === 'start' && stream) || (action === 'pause' && !stream)) return;
+  const target = $(legacy && action === 'solve' && !stream ? 'startBtn' : REMOTE_TARGETS[action]);
+  if (target.disabled) return;
+  const now = Date.now();
+  if (action === lastRemoteAction && now - lastRemoteAt < 400) return;
+  lastRemoteAction = action;
+  lastRemoteAt = now;
+  target.click();
+}
+function receiveRemote(key, event){
+  if (!key || document.hidden) return;
+  $('lastKey').textContent = keyLabel(key);
+  if (learning){
+    event?.preventDefault();
+    const duplicate = Object.keys(REMOTE_SLOTS).find(slot => slot !== learning && remoteDraft[slot] === key);
+    if (duplicate){
+      remoteLearnStatus(`That button is assigned to ${REMOTE_SLOTS[duplicate]}. Press a different button.`);
+      return;
+    }
+    remoteDraft[learning] = key;
+    remoteChanged = true;
+    stopLearning();
+    remoteLearnStatus('Tap Save to keep your assignments.');
+    return;
+  }
+  if ($('modal').classList.contains('open') || event?.target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
+  const legacy = cfg.remoteBindings === null;
+  const slot = !legacy && Object.keys(REMOTE_SLOTS).find(name => cfg.remoteBindings[name] === key);
+  const action = slot === 'extra' ? cfg.remoteBindings.extraAction : slot;
+  const legacySolve = legacy && (key === canonicalKey(cfg.remoteKey) || key.startsWith('media:') ||
+    DEFAULT_KEYS.includes(event?.code) || DEFAULT_KEYS.includes(event?.key));
+  if (!action && !legacySolve) return;
+  event?.preventDefault();
+  remoteFire(action || 'solve', legacy);
 }
 document.addEventListener('keydown', e => {
-  const name = keyName(e);
-  $('lastKey').textContent = name + (e.key && e.key !== name ? ` (${e.key})` : '');
-  if (learning){
-    e.preventDefault(); cfg.remoteKey = name; store.set('remoteKey', name);
-    $('learned').textContent = name; stopLearning(); return;
-  }
-  const tag = (e.target && e.target.tagName) || '';
-  if ($('modal').classList.contains('open') || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-  const match = (cfg.remoteKey && (name === cfg.remoteKey || e.key === cfg.remoteKey)) || DEFAULT_KEYS.includes(e.code) || DEFAULT_KEYS.includes(e.key);
-  if (!match) return;
-  e.preventDefault();
-  if (!e.repeat) remoteFire('key:' + name);
+  if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey ||
+      ['Tab', 'Escape', 'Shift', 'Alt', 'Control', 'Meta', 'CapsLock'].includes(e.key)) return;
+  const key = (e.code !== 'Unidentified' && e.code) || (e.key !== 'Unidentified' && e.key) ||
+    (e.keyCode ? `keyCode ${e.keyCode}` : '');
+  receiveRemote(canonicalKey(key), e);
 }, true);
 
 // Media buttons: needs the page to be playing (silent) audio to receive them
@@ -674,19 +774,28 @@ function enableMedia(){
   if (!silent){ silent = new Audio(silentWav()); silent.loop = true; }
   silent.play().catch(() => {});
   try{ navigator.mediaSession.metadata = new MediaMetadata({ title: 'Question Solver', artist: 'Remote ready' }); }catch(e){}
-  for (const a of ['play', 'pause', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward', 'stop']){
-    try{ navigator.mediaSession.setActionHandler(a, () => { $('lastKey').textContent = 'media: ' + a; if (silent) silent.play().catch(() => {}); remoteFire('media:' + a); }); }catch(e){}
+  for (const action of MEDIA_ACTIONS){
+    try {
+      navigator.mediaSession.setActionHandler(action, () => {
+        silent?.play().catch(() => {});
+        receiveRemote(action === 'play' || action === 'pause' ? 'media:playpause' : 'media:' + action);
+      });
+    } catch(e){}
   }
   try{ navigator.mediaSession.playbackState = 'playing'; }catch(e){}
 }
 function disableMedia(){
   if (silent){ silent.pause(); }
-  if ('mediaSession' in navigator) for (const a of ['play', 'pause', 'nexttrack', 'previoustrack', 'seekforward', 'seekbackward', 'stop']){ try{ navigator.mediaSession.setActionHandler(a, null); }catch(e){} }
+  if ('mediaSession' in navigator) for (const action of MEDIA_ACTIONS){ try{ navigator.mediaSession.setActionHandler(action, null); }catch(e){} }
 }
 
 function openSettings(){
   $('key').value = cfg.key; $('model').value = cfg.model; $('auto').checked = cfg.auto;
-  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart; $('dbgT').checked = cfg.dbg; $('mediaT').checked = cfg.media; $('learned').textContent = cfg.remoteKey || 'Not set';
+  $('sens').value = cfg.sens; $('sensVal').textContent = cfg.sens; $('vib').checked = cfg.vib; $('autostart').checked = cfg.autostart; $('dbgT').checked = cfg.dbg; $('mediaT').checked = cfg.media;
+  remoteDraft = cfg.remoteBindings ? {...cfg.remoteBindings} : {solve:canonicalKey(cfg.remoteKey), extraAction:'settings'};
+  remoteChanged = false;
+  $('remoteExtraAction').value = remoteDraft.extraAction || 'settings';
+  stopLearning();
   $('piRelay').value = cfg.piRelay; $('piKey').value = cfg.piKey;
   $('piLights').checked = cfg.piLights; $('piMirror').checked = cfg.piMirror;
   $('piError').classList.add('hidden');
@@ -705,7 +814,25 @@ $('piTestLights').addEventListener('click', () => {
   }
   pi.testLights();
 });
-$('learnBtn').addEventListener('click', () => learning ? stopLearning() : startLearning());
+$('remoteSettings').addEventListener('click', e => {
+  const set = e.target.closest('[data-set-remote]');
+  const clear = e.target.closest('[data-clear-remote]');
+  if (set){
+    const slot = set.dataset.setRemote;
+    if (learning === slot){ stopLearning(); return; }
+    learning = slot;
+    renderRemoteSettings();
+    remoteLearnStatus(`Press the remote button for ${REMOTE_SLOTS[slot]}.`);
+  } else if (clear){
+    delete remoteDraft[clear.dataset.clearRemote];
+    remoteChanged = true;
+    stopLearning();
+  }
+});
+$('remoteExtraAction').addEventListener('change', () => {
+  remoteDraft.extraAction = $('remoteExtraAction').value;
+  remoteChanged = true;
+});
 // keep focus off buttons so Enter/Space from a remote never "clicks" Pause by accident
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.closest('#modal')) b.blur(); });
 // media playback needs a tap first on some phones
@@ -740,6 +867,7 @@ $('saveBtn').addEventListener('click', () => {
   if (changedPi) setupPi();
   cfg.key = $('key').value.trim(); cfg.model = $('model').value; cfg.auto = $('auto').checked;
   cfg.sens = +$('sens').value; cfg.vib = $('vib').checked; cfg.autostart = $('autostart').checked; cfg.dbg = $('dbgT').checked; cfg.media = $('mediaT').checked;
+  if (remoteChanged) cfg.remoteBindings = remoteDraft;
   $('dbg').classList.toggle('hidden', !cfg.dbg);
   for (const k of Object.keys(cfg)) store.set(k, cfg[k]);
   closeSettings();
@@ -767,7 +895,11 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => pi?.stop());
 window.addEventListener('pageshow', () => { if (stream && !document.hidden) pi?.startCamera(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSettings(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (learning) stopLearning();
+  else closeSettings();
+});
 
 $('dbg').classList.toggle('hidden', !cfg.dbg);
 setupPi();

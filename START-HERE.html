@@ -235,9 +235,9 @@
 <body>
 <h1 id="question-solver-pi">Question Solver Pi</h1>
 <p>Open Question Solver Pi in Safari on your iPhone. The Waveshare shows
-the live rear camera or the latest question and answer. Unlabeled
-True/False answers use green and red. Lettered answers use their A–E
-colors.</p>
+the live rear camera or the latest question and answer. Multiple-choice
+answers use the A–E colors. Unlabeled True/False answers use green and
+red.</p>
 <h2 id="update-an-already-installed-pi">Update an already installed
 Pi</h2>
 <p>Copy the new setup ZIP to the Pi as shown in <a
@@ -455,13 +455,16 @@ Write key</strong>. This is the value you saved as
 Tap <strong>Allow</strong> if Safari asks to use the camera. Keep this
 page open. The phone should say <strong>Camera live on the Pi
 screen</strong>, and the Waveshare should show the same view.</li>
-<li>Aim at a clear practice question. Tap <strong>Solve</strong> or hold
-still with auto-solve on. For unlabeled True/False questions,
+<li>Aim at a clear practice question with all choices in view. Tap
+<strong>Solve</strong> or hold still with auto-solve on. When
+multiple-choice options have no letters, the app assigns them from top
+to bottom. The first is <strong>A</strong>, the second is
+<strong>B</strong>, and so on. <strong>A</strong> lights red,
+<strong>B</strong> yellow, <strong>C</strong> blue, <strong>D</strong>
+green, and <strong>E</strong> white. For True/False with no letters,
 <strong>True</strong> lights green and <strong>False</strong> lights
-red. Lettered options, including <strong>A. True</strong> and <strong>B.
-False</strong>, use their letter colors. <strong>A</strong> is red,
-<strong>B</strong> is yellow, <strong>C</strong> is blue,
-<strong>D</strong> is green, and <strong>E</strong> is white.</li>
+red. <strong>A. True</strong> and <strong>B. False</strong> use their
+printed letters.</li>
 <li>Tap the <strong>display icon</strong> beside the gear, or press the
 <strong>wired ELEGOO button</strong>, to see the latest question and
 answer on the Waveshare. Press either again to return to the camera. The
@@ -493,23 +496,33 @@ test.</p>
 Bluetooth</strong> and tap the remote when it appears. The CamKix may
 appear as <strong>CamKix Shutter</strong> or <strong>AB
 Shutter3</strong>.</li>
-<li>In Question Solver Pi, open <strong>Settings → Bluetooth
-remote</strong> and tap <strong>Set remote button</strong>. Press the
-button you want to use. For the CamKix, you can try
-<strong>Android</strong> first.</li>
-<li>If <strong>Last key received</strong> updates, tap
-<strong>Save</strong>. With the app open and the camera running, press
-the same button again. A supported button triggers
-<strong>Solve</strong>.</li>
+<li>In Question Solver Pi, open the <strong>gear → Bluetooth
+remote</strong>. Tap <strong>Set</strong> next to <strong>Switch
+Waveshare view</strong>, <strong>Start / Pause camera</strong>, or
+<strong>Solve</strong>. Press the remote button you want for that
+action. Use a different button for each row.</li>
+<li>For the <strong>Fourth button</strong>, choose its action from the
+dropdown, tap <strong>Set</strong>, then press the button you want. Any
+button previously saved in Question Solver appears in the
+<strong>Solve</strong> row.</li>
+<li>Tap <strong>Save</strong> and keep Safari open when using the
+remote. The screen switch works once the Waveshare preview connects.
+Start the camera before using the assigned <strong>Solve</strong>
+button.</li>
 </ol>
+<p>For Flipper Zero <strong>Media</strong> mode, enable <strong>Listen
+for media buttons</strong>, save, then reopen the gear to assign
+Play/Pause or track buttons. With Flipper <strong>Keyboard</strong>
+mode, you can assign four letters such as <code>v</code> for view,
+<code>p</code> for Start/Pause, <code>s</code> for Solve, and
+<code>g</code> for Open Settings.</p>
 <p>If the iPhone shows its volume slider and <strong>Last key
 received</strong> stays the same, the iPhone handled the press as a
-volume command. This is what happened with your CamKix iOS button. The
-<strong>Listen for media buttons</strong> setting handles playback
-controls such as Play/Pause and Next. For the CamKix, you can test
-whether <strong>Settings → Accessibility → Switch Control → Switches →
-Add New Switch → External</strong> can recognize a button press. An
-iPhone prompt to name the switch confirms recognition. <a
+volume command. This is what happened with your CamKix iOS button. To
+see if it can work as an accessibility switch, open <strong>Settings →
+Accessibility → Switch Control → Switches → Add New Switch →
+External</strong> and press it. A prompt to name the switch confirms
+recognition. <a
 href="https://support.apple.com/guide/iphone/iph400b2f114/ios">Apple’s
 Switch Control guide</a></p>
 <h2 id="test-the-wired-button">Test the wired button</h2>
