@@ -2,7 +2,8 @@ const FRAME_INTERVAL = 200;
 const MAX_JPEG_BYTES = 48 * 1024;
 const HEARTBEAT_INTERVAL = 4000;
 const IDENTIFIER = /^[a-f0-9-]{36}$/;
-const LIGHTS_READY = "Answer lights on. Waiting for an A–E answer.";
+const LIGHTS_READY = "Answer lights on. Waiting for an answer.";
+const TEST_LIGHT = { code: "B", status: "Test sent. Check the yellow LED." };
 
 export function relayOrigin(value) {
     if (!value.trim()) return "";
@@ -14,15 +15,23 @@ export function relayOrigin(value) {
     return url.origin;
 }
 
+function optionMarkers(text) {
+    return [...text.matchAll(/(?:^|[\s;,])(?:\(([A-E])\)|([A-E])[ \t]*(?:[):：、]|[.–—-](?=\s|$)))/gi)];
+}
+
 function optionLabels(text) {
     return new Set(Array.from(
-        text.replace(/\*\*|__/g, "").matchAll(/(?:^|[\s;,])(?:\(([A-E])\)|([A-E])[ \t]*(?:[):：、]|[.–—-](?=\s|$)))/gi),
+        optionMarkers(text.replace(/\*\*|__/g, "")),
         match => (match[1] || match[2]).toUpperCase(),
     ));
 }
 
+function reliable(result) {
+    return ["high", "medium"].includes(String(result.confidence).trim().toLowerCase());
+}
+
 export function answerLetter(result) {
-    if (!["high", "medium"].includes(String(result.confidence).trim().toLowerCase())) return null;
+    if (!reliable(result)) return null;
     const choices = optionLabels(result.question);
     if (choices.size < 2) return null;
 
@@ -42,6 +51,35 @@ export function answerLetter(result) {
         return null;
     }
     return letter;
+}
+
+function isTrueFalseQuestion(text) {
+    const question = text.replace(/\*\*|__/g, "");
+    const options = optionMarkers(question);
+    if (options.length) {
+        // An exact pair of True/False options is binary even with A and B labels.
+        if (options.length !== 2) return false;
+        const values = options.map((option, index) =>
+            question.slice(option.index + option[0].length, options[index + 1]?.index)
+                .trim().replace(/[.,;!?]+$/, "").toLowerCase()
+        );
+        return values.includes("true") && values.includes("false");
+    }
+    return /\b(?:true\s*(?:or|\/)\s*false|false\s*(?:or|\/)\s*true)\b/i.test(question) ||
+        /\b(?:true[\s,;|•☐□○-]+false|false[\s,;|•☐□○-]+true)[\s.?!]*$/i.test(question);
+}
+
+function answerLight(result) {
+    if (isTrueFalseQuestion(result.question)) {
+        if (!reliable(result)) return null;
+        const answer = result.answer.replace(/\*\*|__/g, "").trim().replace(/[.!]$/, "").toLowerCase();
+        // D and A already select the green and red GPIO outputs on the Pi.
+        if (answer === "true") return { code: "D", status: "True. Green light sent to the Pi." };
+        if (answer === "false") return { code: "A", status: "False. Red light sent to the Pi." };
+        return null;
+    }
+    const letter = answerLetter(result);
+    return letter ? { code: letter, status: `Answer light ${letter} sent to the Pi.` } : null;
 }
 
 function relayClient(origin, token) {
@@ -87,16 +125,16 @@ function errorText(error) {
 function answerLights(request, report) {
     let session = null;
     let sequence = 0;
-    let choice = null;
+    let light = null;
     let queued = false;
     let sending = false;
     let stopped = false;
     let blocked = false;
     let testTimer = null;
-    const selected = () => testTimer === null ? choice : "B";
+    const selected = () => testTimer === null ? light : TEST_LIGHT;
 
     function sendChoice(keepalive = false) {
-        return request("/state", "PUT", { session, sequence: ++sequence, choice: selected() }, keepalive);
+        return request("/state", "PUT", { session, sequence: ++sequence, choice: selected()?.code ?? null }, keepalive);
     }
 
     async function flush() {
@@ -118,8 +156,7 @@ function answerLights(request, report) {
                 sentSequence = sequence;
                 await pending;
                 if (!stopped && sentSequence === sequence && sent === selected()) {
-                    report(testTimer !== null ? "Test sent. Check the yellow LED." :
-                        sent ? `Answer light ${sent} sent to the Pi.` : LIGHTS_READY);
+                    report(sent?.status ?? LIGHTS_READY);
                 }
             }
         } catch (error) {
@@ -138,7 +175,7 @@ function answerLights(request, report) {
 
     function clear(stopTest = false) {
         const needsClear = selected() !== null;
-        choice = null;
+        light = null;
         if (stopTest) {
             clearTimeout(testTimer);
             testTimer = null;
@@ -158,13 +195,13 @@ function answerLights(request, report) {
     return {
         select(result) {
             if (document.hidden || stopped) return;
-            const next = answerLetter(result);
+            const next = answerLight(result);
             if (!next) {
                 clear();
-                if (!blocked && testTimer === null) report("This result has no verified A–E answer light.");
+                if (!blocked && testTimer === null) report("This result has no verified answer light.");
                 return;
             }
-            choice = next;
+            light = next;
             queued = true;
             void flush();
         },

@@ -314,7 +314,7 @@ Find the main question in the image. If several are visible, pick the most promi
 Solve it carefully and correctly.
 Reply with ONLY a JSON object, no code fences, in this exact shape:
 {"found": true, "question": "the question as written, including any answer choices", "answer": "the final answer, short and direct. For multiple choice start with its label, for example B. Four", "choice": "B", "explanation": "a clear step-by-step explanation a student can learn from, 2 to 8 short steps or sentences. Put each step on its own line starting with '1.', '2.' etc. Use $...$ for math", "confidence": "high"}
-Set choice to a single letter A through E only for a readable question with one answer among explicitly labeled choices. Otherwise set it to null.
+For a True/False question, transcribe the True/False prompt or both options in question. If the only options are True and False, treat it as True/False even if they have letter labels. Set answer to just "True" or "False" and choice to null. For other multiple-choice questions, set choice to a single letter A through E only for a readable question with one answer among explicitly labeled choices. Otherwise set choice to null.
 confidence is "high", "medium" or "low".
 If there is no readable question in the image, reply {"found": false, "question": "", "answer": "", "explanation": "", "confidence": "low"}.`;
 
