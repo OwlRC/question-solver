@@ -237,13 +237,150 @@
 <p>Open Question Solver Pi in Safari on your iPhone. The Waveshare
 2-inch screen shows the iPhone's live rear camera view. The Pi lights up
 the letter of the answer that Question Solver finds.</p>
+<p>If your installer already showed <strong>The Waveshare is ready for
+the iPhone</strong>, go to <a
+href="#4-open-the-camera-on-your-iphone">Step 4</a>. For the CamKix
+remote, go to <a href="#5-set-up-a-bluetooth-remote">Step 5</a>.</p>
+<h2 id="wiring-reference">Wiring reference</h2>
+<p>Shut down the Pi and unplug its <strong>PWR IN</strong> cable before
+wiring. Lay the Pi flat with the <strong>microSD slot at the
+top</strong>, <strong>USB ports on the left</strong>, and the two
+columns of pins on the right. The inside column has the odd numbers. The
+column at the edge has the even numbers.</p>
+<p><img src="docs/images/gpio-header-waveshare-and-leds.png"
+alt="Pi Zero 2 W physical pins for the screen, answer lights, and button" /></p>
+<h3 id="waveshare-2-inch-lcd">Waveshare 2-inch LCD</h3>
+<p>Plug the white cable connector into the socket on the back of the
+screen. Connect its eight loose ends directly to the Pi. Follow the
+printed screen labels if the wire colors on your cable differ.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Screen label</th>
+<th style="text-align: right;">Physical Pi pin</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>VCC (3.3 V)</td>
+<td style="text-align: right;"><strong>1</strong></td>
+</tr>
+<tr class="even">
+<td>GND</td>
+<td style="text-align: right;"><strong>6</strong></td>
+</tr>
+<tr class="odd">
+<td>DIN</td>
+<td style="text-align: right;"><strong>19</strong></td>
+</tr>
+<tr class="even">
+<td>CLK</td>
+<td style="text-align: right;"><strong>23</strong></td>
+</tr>
+<tr class="odd">
+<td>CS</td>
+<td style="text-align: right;"><strong>24</strong></td>
+</tr>
+<tr class="even">
+<td>DC</td>
+<td style="text-align: right;"><strong>22</strong></td>
+</tr>
+<tr class="odd">
+<td>RST</td>
+<td style="text-align: right;"><strong>13</strong></td>
+</tr>
+<tr class="even">
+<td>BL</td>
+<td style="text-align: right;"><strong>12</strong></td>
+</tr>
+</tbody>
+</table>
+<p><img src="docs/images/waveshare-cable-colors.png"
+alt="The eight Waveshare wires and their matching physical Pi pins" /></p>
+<h3 id="wired-elegoo-button">Wired ELEGOO button</h3>
+<ol type="1">
+<li>Put the button across the center gap in the breadboard. Its four
+legs go in <strong>E21, F21, E23, and F23</strong>.</li>
+<li>Use two jumpers with a socket at one end and a pin at the other.
+Connect <strong>Pi physical pin 40 → D21</strong> and <strong>Pi
+physical pin 39 → G23</strong>. Those two Pi pins are at the end
+opposite the microSD slot. <strong>39</strong> is inside and
+<strong>40</strong> is at the edge.</li>
+</ol>
+<p><img src="docs/images/question-button-wiring.png"
+alt="Button placement and the two jumper connections from Pi pins 39 and 40" /></p>
+<h3 id="five-answer-lights">Five answer lights</h3>
+<p>Connect <strong>Pi physical pin 14</strong> to the <strong>left blue
+ground strip beside row 4</strong>. Join the holes on that strip beside
+<strong>rows 29 and 35</strong> with a jumper. The blue strip starts
+beside row 3. For each light, follow one row of the table and the
+picture below. Use one <strong>1.2 kΩ</strong> resistor per light.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Answer light</th>
+<th>Pi pin → board hole</th>
+<th>Resistor holes</th>
+<th>LED long leg</th>
+<th>LED short leg</th>
+<th>Jumper to the left blue strip</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>A · Red</td>
+<td>11 → A22</td>
+<td>B22 and B26</td>
+<td>C26</td>
+<td>C27</td>
+<td>A27 → beside row 27</td>
+</tr>
+<tr class="even">
+<td>B · Yellow</td>
+<td>37 → A28</td>
+<td>B28 and B32</td>
+<td>C32</td>
+<td>C33</td>
+<td>A33 → beside row 33</td>
+</tr>
+<tr class="odd">
+<td>C · Blue</td>
+<td>15 → A34</td>
+<td>B34 and B38</td>
+<td>C38</td>
+<td>C39</td>
+<td>A39 → beside row 39</td>
+</tr>
+<tr class="even">
+<td>D · Green</td>
+<td>16 → A40</td>
+<td>B40 and B44</td>
+<td>C44</td>
+<td>C45</td>
+<td>A45 → beside row 45</td>
+</tr>
+<tr class="odd">
+<td>E · White</td>
+<td>18 → A46</td>
+<td>B46 and B50</td>
+<td>C50</td>
+<td>C51</td>
+<td>A51 → beside row 51</td>
+</tr>
+</tbody>
+</table>
+<p><img src="docs/images/fully-assembled-board.png"
+alt="Fully assembled ELEGOO answer-light board with one 1.2 kΩ resistor per LED" /></p>
+<p>When the wiring is in place, plug the Pi back into <strong>PWR
+IN</strong>.</p>
 <h2 id="1-open-the-setup-folder">1. Open the setup folder</h2>
-<p>On Windows, right-click <strong>question-solver-pi.zip</strong> and
-choose <strong>Extract All</strong>. Inside the
+<p>On Windows, download the <strong>Question Solver Pi setup
+ZIP</strong>, right-click the downloaded file, and choose
+<strong>Extract All</strong>. Inside the
 <strong>question-solver-pi</strong> folder, open
 <strong>START-HERE.html</strong>.</p>
-<p>Connect your iPhone and Pi to the same home Wi-Fi. On the Pi, this
-setup uses the Waveshare screen and answer lights you already wired.</p>
+<p>Connect your iPhone and Pi to the same home Wi-Fi. This setup uses
+the Waveshare display driver already installed on your Pi.</p>
 <h2 id="2-update-your-cloudflare-worker">2. Update your Cloudflare
 Worker</h2>
 <ol type="1">
@@ -257,10 +394,6 @@ Press <strong>Ctrl+A</strong>, then <strong>Ctrl+C</strong>.</li>
 <li>In Cloudflare, click inside the <strong>worker.js</strong> editor.
 Press <strong>Ctrl+A</strong>, then <strong>Ctrl+V</strong>. Click
 <strong>Deploy</strong>.</li>
-<li>Open <a
-href="https://question-solver-lights.fssmelo.workers.dev/app/">Question
-Solver Pi</a>. You should see the camera area and a
-<strong>Settings</strong> button.</li>
 </ol>
 <p>This update uses your existing <strong>LED_DB</strong> binding and
 the same <strong>Read</strong> and <strong>Write</strong> keys you
@@ -269,11 +402,10 @@ entered in Cloudflare.</p>
 iPhone camera preview on the Pi</h2>
 <ol type="1">
 <li><p>Open <strong>Windows PowerShell</strong> and paste this command.
-In the file picker, choose the <strong>question-solver-pi.zip</strong>
-you downloaded. Enter your Pi password if asked. Wait for the copy to
-reach <strong>100%</strong>.</p>
+In the file picker, choose the setup ZIP you downloaded. Enter your Pi
+password if asked. Wait for the copy to reach <strong>100%</strong>.</p>
 <div class="sourceCode" id="cb1"><pre
-class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">Add-Type</span> <span class="op">-</span>AssemblyName System<span class="op">.</span><span class="fu">Windows</span><span class="op">.</span><span class="fu">Forms</span><span class="op">;</span> <span class="va">$zip</span> <span class="op">=</span> <span class="fu">New-Object</span> System<span class="op">.</span><span class="fu">Windows</span><span class="op">.</span><span class="fu">Forms</span><span class="op">.</span><span class="fu">OpenFileDialog</span><span class="op">;</span> <span class="va">$zip</span><span class="op">.</span><span class="fu">Title</span> <span class="op">=</span> <span class="st">&#39;Select question-solver-pi.zip&#39;</span><span class="op">;</span> <span class="va">$zip</span><span class="op">.</span><span class="fu">Filter</span> <span class="op">=</span> <span class="st">&#39;ZIP files (*.zip)|*.zip&#39;</span><span class="op">;</span> <span class="cf">if</span> <span class="op">(</span><span class="va">$zip</span><span class="op">.</span><span class="fu">ShowDialog</span><span class="op">()</span> <span class="op">-eq</span> <span class="st">&#39;OK&#39;</span><span class="op">)</span> <span class="op">{</span> scp<span class="op">.</span><span class="fu">exe</span> <span class="va">$zip</span><span class="op">.</span><span class="fu">FileName</span> <span class="st">&#39;maker@visionsolver.local:question-solver-pi.zip&#39;</span> <span class="op">}</span></span></code></pre></div></li>
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">Add-Type</span> <span class="op">-</span>AssemblyName System<span class="op">.</span><span class="fu">Windows</span><span class="op">.</span><span class="fu">Forms</span><span class="op">;</span> <span class="va">$zip</span> <span class="op">=</span> <span class="fu">New-Object</span> System<span class="op">.</span><span class="fu">Windows</span><span class="op">.</span><span class="fu">Forms</span><span class="op">.</span><span class="fu">OpenFileDialog</span><span class="op">;</span> <span class="va">$zip</span><span class="op">.</span><span class="fu">Title</span> <span class="op">=</span> <span class="st">&#39;Select the Question Solver Pi setup ZIP&#39;</span><span class="op">;</span> <span class="va">$zip</span><span class="op">.</span><span class="fu">Filter</span> <span class="op">=</span> <span class="st">&#39;ZIP files (*.zip)|*.zip&#39;</span><span class="op">;</span> <span class="cf">if</span> <span class="op">(</span><span class="va">$zip</span><span class="op">.</span><span class="fu">ShowDialog</span><span class="op">()</span> <span class="op">-eq</span> <span class="st">&#39;OK&#39;</span><span class="op">)</span> <span class="op">{</span> scp<span class="op">.</span><span class="fu">exe</span> <span class="va">$zip</span><span class="op">.</span><span class="fu">FileName</span> <span class="st">&#39;maker@visionsolver.local:question-solver-pi.zip&#39;</span> <span class="op">}</span></span></code></pre></div></li>
 <li><p>In the same PowerShell window, sign in to the Pi.</p>
 <div class="sourceCode" id="cb2"><pre
 class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>ssh maker@visionsolver<span class="op">.</span><span class="fu">local</span></span></code></pre></div></li>
@@ -296,16 +428,16 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="
 iPhone</h2>
 <ol type="1">
 <li>In Safari, open <a
-href="https://question-solver-lights.fssmelo.workers.dev/app/">Question
-Solver Pi</a> and tap <strong>Settings</strong>.</li>
-<li>Under <strong>Raspberry Pi</strong>, check that the
-<strong>Cloudflare Worker address</strong> is
-<code>https://question-solver-lights.fssmelo.workers.dev</code>. Paste
-your <strong>Write key</strong> in the box below. This is the value you
-saved as <code>LED_WRITE_TOKEN</code>.</li>
+href="https://owlrc-question-solver-pi.fssmelo.chatgpt.site">Question
+Solver Pi</a>, sign in with your ChatGPT account, and tap
+<strong>Settings</strong>.</li>
+<li>Under <strong>Raspberry Pi</strong>, enter your <strong>Cloudflare
+Write key</strong>. This is the value you saved as
+<code>LED_WRITE_TOKEN</code>. The app address is already filled in.</li>
 <li>Turn on <strong>Show the rear camera on the Pi screen</strong> and
 <strong>Use the answer lights</strong>. For question solving, enter your
-<strong>Anthropic API key</strong> at the top of Settings. Tap
+<strong>Anthropic API key</strong> at the top of Settings and turn on
+<strong>Auto-solve new questions</strong>. Tap
 <strong>Save</strong>.</li>
 <li>Tap <strong>Start</strong> if the camera has not already started.
 Tap <strong>Allow</strong> if Safari asks to use the camera. Keep this
@@ -321,65 +453,49 @@ in. After setup you only need your iPhone and Pi. If the phone sees the
 camera and the Waveshare says <strong>Waiting for iPhone</strong>, check
 that both devices are on the same home Wi-Fi and that the app is still
 open on your iPhone.</p>
-<h2 id="wiring-reference">Wiring reference</h2>
-<p>Unplug the Pi before moving a wire. Use the labels on the Waveshare
-cable socket and the physical Pi pin numbers.</p>
-<p><img src="docs/images/waveshare-cable-colors.png"
-alt="Waveshare cable labels and physical Pi pins" /></p>
-<p><img src="docs/images/gpio-header-waveshare-and-leds.png"
-alt="Raspberry Pi physical header pin numbers" /></p>
-<p>Each light has one <strong>1.2 kΩ</strong> resistor in series with
-its long leg and a connection from its short leg to the ground rail.</p>
-<table>
-<thead>
-<tr class="header">
-<th>Answer</th>
-<th>Light</th>
-<th>Long leg</th>
-<th>Short leg</th>
-<th style="text-align: right;">Pi physical pin</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>A</td>
-<td>Red</td>
-<td>C26</td>
-<td>C27</td>
-<td style="text-align: right;">11</td>
-</tr>
-<tr class="even">
-<td>B</td>
-<td>Yellow</td>
-<td>C32</td>
-<td>C33</td>
-<td style="text-align: right;">37</td>
-</tr>
-<tr class="odd">
-<td>C</td>
-<td>Blue</td>
-<td>C38</td>
-<td>C39</td>
-<td style="text-align: right;">15</td>
-</tr>
-<tr class="even">
-<td>D</td>
-<td>Green</td>
-<td>C44</td>
-<td>C45</td>
-<td style="text-align: right;">16</td>
-</tr>
-<tr class="odd">
-<td>E</td>
-<td>White</td>
-<td>C50</td>
-<td>C51</td>
-<td style="text-align: right;">18</td>
-</tr>
-</tbody>
-</table>
-<p><img src="docs/images/fully-assembled-board.png"
-alt="Assembled ELEGOO breadboard with the five answer lights in rows 26–51" /></p>
+<h2 id="5-set-up-a-bluetooth-remote">5. Set up a Bluetooth remote</h2>
+<ol type="1">
+<li>Turn on the remote. On your iPhone, open <strong>Settings →
+Bluetooth</strong> and tap the remote when it appears. The CamKix may
+appear as <strong>CamKix Shutter</strong> or <strong>AB
+Shutter3</strong>.</li>
+<li>In Question Solver Pi, open <strong>Settings → Bluetooth
+remote</strong> and tap <strong>Set remote button</strong>. Press the
+button you want to use. For the CamKix, you can try
+<strong>Android</strong> first.</li>
+<li>If <strong>Last key received</strong> updates, tap
+<strong>Save</strong>. With the app open and the camera running, press
+the same button again. A supported button triggers
+<strong>Solve</strong>.</li>
+</ol>
+<p>If the iPhone shows its volume slider and <strong>Last key
+received</strong> stays the same, the iPhone handled the press as a
+volume command. This is what happened with your CamKix iOS button. The
+<strong>Listen for media buttons</strong> setting handles playback
+controls such as Play/Pause and Next. For the CamKix, you can test
+whether <strong>Settings → Accessibility → Switch Control → Switches →
+Add New Switch → External</strong> can recognize a button press. An
+iPhone prompt to name the switch confirms recognition. <a
+href="https://support.apple.com/guide/iphone/iph400b2f114/ios">Apple’s
+Switch Control guide</a></p>
+<h2 id="test-the-wired-button">Test the wired button</h2>
+<p>After installing the preview, paste this into the Pi terminal and
+press the wired button within 25 seconds.</p>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sudo</span> /usr/bin/python3 <span class="at">-</span> <span class="op">&lt;&lt;&#39;PY&#39;</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="st">from gpiozero import Button</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="st">with Button(21, pull_up=True, bounce_time=0.05) as button:</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="st">    print(&#39;Press the button.&#39;)</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="st">    if button.wait_for_press(timeout=25):</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a><span class="st">        print(&#39;Button detected.&#39;)</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="st">    else:</span></span>
+<span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a><span class="st">        print(&#39;No press detected.&#39;)</span></span>
+<span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a><span class="op">PY</span></span></code></pre></div>
+<p><strong>Button detected</strong> confirms the wiring. The current
+iPhone build uses <strong>Start</strong> and <strong>Pause</strong> in
+Safari. Assigning the wired button an action requires a Pi software
+update.</p>
 <h2 id="how-the-screen-works">How the screen works</h2>
 <p>The preview mirrors the app's framing and zoom at up to five frames
 per second. Preview images go directly from Safari to the Pi over your

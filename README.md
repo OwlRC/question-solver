@@ -2,33 +2,74 @@
 
 Open Question Solver Pi in Safari on your iPhone. The Waveshare 2-inch screen shows the iPhone's live rear camera view. The Pi lights up the letter of the answer that Question Solver finds.
 
-## Open the private app
+If your installer already showed **The Waveshare is ready for the iPhone**, go to [Step 4](#4-open-the-camera-on-your-iphone). For the CamKix remote, go to [Step 5](#5-set-up-a-bluetooth-remote).
 
-[Open Question Solver Pi in Safari](https://owlrc-question-solver-pi.fssmelo.chatgpt.site) and sign in with your ChatGPT account. In **Settings**, enter your Anthropic API key and your existing Cloudflare Write key. The app address is filled in for you. Turn on **Auto-solve new questions** and **Use the answer lights**.
+## Wiring reference
 
-For the Waveshare camera preview, apply the Cloudflare and Pi updates in Steps 2 and 3 below. Then turn on **Show the rear camera on the Pi screen** in the app's settings.
+Shut down the Pi and unplug its **PWR IN** cable before wiring. Lay the Pi flat with the **microSD slot at the top**, **USB ports on the left**, and the two columns of pins on the right. The inside column has the odd numbers. The column at the edge has the even numbers.
+
+![Pi Zero 2 W physical pins for the screen, answer lights, and button](docs/images/gpio-header-waveshare-and-leds.png)
+
+### Waveshare 2-inch LCD
+
+Plug the white cable connector into the socket on the back of the screen. Connect its eight loose ends directly to the Pi. Follow the printed screen labels if the wire colors on your cable differ.
+
+| Screen label | Physical Pi pin |
+|---|---:|
+| VCC (3.3 V) | **1** |
+| GND | **6** |
+| DIN | **19** |
+| CLK | **23** |
+| CS | **24** |
+| DC | **22** |
+| RST | **13** |
+| BL | **12** |
+
+![The eight Waveshare wires and their matching physical Pi pins](docs/images/waveshare-cable-colors.png)
+
+### Wired ELEGOO button
+
+1. Put the button across the center gap in the breadboard. Its four legs go in **E21, F21, E23, and F23**.
+2. Use two jumpers with a socket at one end and a pin at the other. Connect **Pi physical pin 40 → D21** and **Pi physical pin 39 → G23**. Those two Pi pins are at the end opposite the microSD slot. **39** is inside and **40** is at the edge.
+
+![Button placement and the two jumper connections from Pi pins 39 and 40](docs/images/question-button-wiring.png)
+
+### Five answer lights
+
+Connect **Pi physical pin 14** to the **left blue ground strip beside row 4**. Join the holes on that strip beside **rows 29 and 35** with a jumper. The blue strip starts beside row 3. For each light, follow one row of the table and the picture below. Use one **1.2 kΩ** resistor per light.
+
+| Answer light | Pi pin → board hole | Resistor holes | LED long leg | LED short leg | Jumper to the left blue strip |
+|---|---|---|---|---|---|
+| A · Red | 11 → A22 | B22 and B26 | C26 | C27 | A27 → beside row 27 |
+| B · Yellow | 37 → A28 | B28 and B32 | C32 | C33 | A33 → beside row 33 |
+| C · Blue | 15 → A34 | B34 and B38 | C38 | C39 | A39 → beside row 39 |
+| D · Green | 16 → A40 | B40 and B44 | C44 | C45 | A45 → beside row 45 |
+| E · White | 18 → A46 | B46 and B50 | C50 | C51 | A51 → beside row 51 |
+
+![Fully assembled ELEGOO answer-light board with one 1.2 kΩ resistor per LED](docs/images/fully-assembled-board.png)
+
+When the wiring is in place, plug the Pi back into **PWR IN**.
 
 ## 1. Open the setup folder
 
-On Windows, right-click **question-solver-pi.zip** and choose **Extract All**. Inside the **question-solver-pi** folder, open **START-HERE.html**.
+On Windows, download the **Question Solver Pi setup ZIP**, right-click the downloaded file, and choose **Extract All**. Inside the **question-solver-pi** folder, open **START-HERE.html**.
 
-Connect your iPhone and Pi to the same home Wi-Fi. On the Pi, this setup uses the Waveshare screen and answer lights you already wired.
+Connect your iPhone and Pi to the same home Wi-Fi. This setup uses the Waveshare display driver already installed on your Pi.
 
 ## 2. Update your Cloudflare Worker
 
 1. On Windows, open your **question-solver-lights** Worker and click **Edit code**. [Open the Cloudflare dashboard](https://dash.cloudflare.com/)
 2. In the extracted setup folder, open **cloudflare**, then open **question-solver-pi-worker.js** in Notepad. Press **Ctrl+A**, then **Ctrl+C**.
 3. In Cloudflare, click inside the **worker.js** editor. Press **Ctrl+A**, then **Ctrl+V**. Click **Deploy**.
-4. Open [Question Solver Pi](https://question-solver-lights.fssmelo.workers.dev/app/). You should see the camera area and a **Settings** button.
 
 This update uses your existing **LED_DB** binding and the same **Read** and **Write** keys you entered in Cloudflare.
 
 ## 3. Install the iPhone camera preview on the Pi
 
-1. Open **Windows PowerShell** and paste this command. In the file picker, choose the **question-solver-pi.zip** you downloaded. Enter your Pi password if asked. Wait for the copy to reach **100%**.
+1. Open **Windows PowerShell** and paste this command. In the file picker, choose the setup ZIP you downloaded. Enter your Pi password if asked. Wait for the copy to reach **100%**.
 
    ```powershell
-   Add-Type -AssemblyName System.Windows.Forms; $zip = New-Object System.Windows.Forms.OpenFileDialog; $zip.Title = 'Select question-solver-pi.zip'; $zip.Filter = 'ZIP files (*.zip)|*.zip'; if ($zip.ShowDialog() -eq 'OK') { scp.exe $zip.FileName 'maker@visionsolver.local:question-solver-pi.zip' }
+   Add-Type -AssemblyName System.Windows.Forms; $zip = New-Object System.Windows.Forms.OpenFileDialog; $zip.Title = 'Select the Question Solver Pi setup ZIP'; $zip.Filter = 'ZIP files (*.zip)|*.zip'; if ($zip.ShowDialog() -eq 'OK') { scp.exe $zip.FileName 'maker@visionsolver.local:question-solver-pi.zip' }
    ```
 
 2. In the same PowerShell window, sign in to the Pi.
@@ -54,33 +95,40 @@ This update uses your existing **LED_DB** binding and the same **Read** and **Wr
 
 ## 4. Open the camera on your iPhone
 
-1. In Safari, open [Question Solver Pi](https://question-solver-lights.fssmelo.workers.dev/app/) and tap **Settings**.
-2. Under **Raspberry Pi**, check that the **Cloudflare Worker address** is `https://question-solver-lights.fssmelo.workers.dev`. Paste your **Write key** in the box below. This is the value you saved as `LED_WRITE_TOKEN`.
-3. Turn on **Show the rear camera on the Pi screen** and **Use the answer lights**. For question solving, enter your **Anthropic API key** at the top of Settings. Tap **Save**.
+1. In Safari, open [Question Solver Pi](https://owlrc-question-solver-pi.fssmelo.chatgpt.site), sign in with your ChatGPT account, and tap **Settings**.
+2. Under **Raspberry Pi**, enter your **Cloudflare Write key**. This is the value you saved as `LED_WRITE_TOKEN`. The app address is already filled in.
+3. Turn on **Show the rear camera on the Pi screen** and **Use the answer lights**. For question solving, enter your **Anthropic API key** at the top of Settings and turn on **Auto-solve new questions**. Tap **Save**.
 4. Tap **Start** if the camera has not already started. Tap **Allow** if Safari asks to use the camera. Keep this page open. The phone should say **Camera live on the Pi screen**, and the Waveshare should show the same view.
 5. Aim at a clear multiple-choice practice question. Tap **Solve** or hold still with auto-solve on. When Question Solver returns one A–E answer, the matching light should turn on. Tap **Pause** to stop the preview and turn the lights off.
 
 The Pi starts its screen and lights automatically when you plug it in. After setup you only need your iPhone and Pi. If the phone sees the camera and the Waveshare says **Waiting for iPhone**, check that both devices are on the same home Wi-Fi and that the app is still open on your iPhone.
 
-## Wiring reference
+## 5. Set up a Bluetooth remote
 
-Unplug the Pi before moving a wire. Use the labels on the Waveshare cable socket and the physical Pi pin numbers.
+1. Turn on the remote. On your iPhone, open **Settings → Bluetooth** and tap the remote when it appears. The CamKix may appear as **CamKix Shutter** or **AB Shutter3**.
+2. In Question Solver Pi, open **Settings → Bluetooth remote** and tap **Set remote button**. Press the button you want to use. For the CamKix, you can try **Android** first.
+3. If **Last key received** updates, tap **Save**. With the app open and the camera running, press the same button again. A supported button triggers **Solve**.
 
-![Waveshare cable labels and physical Pi pins](docs/images/waveshare-cable-colors.png)
+If the iPhone shows its volume slider and **Last key received** stays the same, the iPhone handled the press as a volume command. This is what happened with your CamKix iOS button. The **Listen for media buttons** setting handles playback controls such as Play/Pause and Next. For the CamKix, you can test whether **Settings → Accessibility → Switch Control → Switches → Add New Switch → External** can recognize a button press. An iPhone prompt to name the switch confirms recognition. [Apple’s Switch Control guide](https://support.apple.com/guide/iphone/iph400b2f114/ios)
 
-![Raspberry Pi physical header pin numbers](docs/images/gpio-header-waveshare-and-leds.png)
+## Test the wired button
 
-Each light has one **1.2 kΩ** resistor in series with its long leg and a connection from its short leg to the ground rail.
+After installing the preview, paste this into the Pi terminal and press the wired button within 25 seconds.
 
-| Answer | Light | Long leg | Short leg | Pi physical pin |
-|---|---|---|---|---:|
-| A | Red | C26 | C27 | 11 |
-| B | Yellow | C32 | C33 | 37 |
-| C | Blue | C38 | C39 | 15 |
-| D | Green | C44 | C45 | 16 |
-| E | White | C50 | C51 | 18 |
+```bash
+sudo /usr/bin/python3 - <<'PY'
+from gpiozero import Button
 
-![Assembled ELEGOO breadboard with the five answer lights in rows 26–51](docs/images/fully-assembled-board.png)
+with Button(21, pull_up=True, bounce_time=0.05) as button:
+    print('Press the button.')
+    if button.wait_for_press(timeout=25):
+        print('Button detected.')
+    else:
+        print('No press detected.')
+PY
+```
+
+**Button detected** confirms the wiring. The current iPhone build uses **Start** and **Pause** in Safari. Assigning the wired button an action requires a Pi software update.
 
 ## How the screen works
 
