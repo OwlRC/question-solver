@@ -1,6 +1,6 @@
 # Question Solver Pi
 
-Open Question Solver Pi in Safari on your iPhone. The Waveshare shows the live rear camera or the latest question and answer. The lights show True in green, False in red, and lettered answers in their A–E colors.
+Open Question Solver Pi in Safari on your iPhone. The Waveshare shows the live rear camera or the latest question and answer. Unlabeled True/False answers use green and red. Lettered answers use their A–E colors.
 
 ## Update an already installed Pi
 
@@ -109,7 +109,7 @@ This update uses your existing **LED_DB** binding and the same **Read** and **Wr
 2. Under **Raspberry Pi**, enter your **Cloudflare Write key**. This is the value you saved as `LED_WRITE_TOKEN`. The app address is already filled in.
 3. Turn on **Show the rear camera on the Pi screen** and **Use the answer lights**. For question solving, enter your **Anthropic API key** at the top of Settings and turn on **Auto-solve new questions**. Tap **Save**.
 4. Tap **Start** if the camera has not already started. Tap **Allow** if Safari asks to use the camera. Keep this page open. The phone should say **Camera live on the Pi screen**, and the Waveshare should show the same view.
-5. Aim at a clear practice question. Tap **Solve** or hold still with auto-solve on. **True** lights green, and **False** lights red. For lettered questions the colors are **A** red, **B** yellow, **C** blue, **D** green, and **E** white. A question with only True and False options uses the True/False colors, even when those options are labeled A and B.
+5. Aim at a clear practice question. Tap **Solve** or hold still with auto-solve on. For unlabeled True/False questions, **True** lights green and **False** lights red. Lettered options, including **A. True** and **B. False**, use their letter colors. **A** is red, **B** is yellow, **C** is blue, **D** is green, and **E** is white.
 6. Tap the **display icon** beside the gear, or press the **wired ELEGOO button**, to see the latest question and answer on the Waveshare. Press either again to return to the camera. The iPhone camera keeps running in both views. Tap **Pause** to stop the camera and turn the answer lights off.
 
 The Pi starts its screen and lights automatically when you plug it in. After setup you only need your iPhone and Pi. If the phone sees the camera and the Waveshare says **Waiting for iPhone**, check that both devices are on the same home Wi-Fi and that the app is still open on your iPhone.

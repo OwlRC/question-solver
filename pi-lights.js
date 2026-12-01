@@ -15,13 +15,9 @@ export function relayOrigin(value) {
     return url.origin;
 }
 
-function optionMarkers(text) {
-    return [...text.matchAll(/(?:^|[\s;,])(?:\(([A-E])\)|([A-E])[ \t]*(?:[):：、]|[.–—-](?=\s|$)))/gi)];
-}
-
 function optionLabels(text) {
     return new Set(Array.from(
-        optionMarkers(text.replace(/\*\*|__/g, "")),
+        text.replace(/\*\*|__/g, "").matchAll(/(?:^|[\s;,])(?:\(([A-E])\)|([A-E])[ \t]*(?:[):：、]|[.–—-](?=\s|$)))/gi),
         match => (match[1] || match[2]).toUpperCase(),
     ));
 }
@@ -55,16 +51,7 @@ export function answerLetter(result) {
 
 function isTrueFalseQuestion(text) {
     const question = text.replace(/\*\*|__/g, "");
-    const options = optionMarkers(question);
-    if (options.length) {
-        // An exact pair of True/False options is binary even with A and B labels.
-        if (options.length !== 2) return false;
-        const values = options.map((option, index) =>
-            question.slice(option.index + option[0].length, options[index + 1]?.index)
-                .trim().replace(/[.,;!?]+$/, "").toLowerCase()
-        );
-        return values.includes("true") && values.includes("false");
-    }
+    if (optionLabels(question).size >= 2) return false;
     return /\b(?:true\s*(?:or|\/)\s*false|false\s*(?:or|\/)\s*true)\b/i.test(question) ||
         /\b(?:true[\s,;|•☐□○-]+false|false[\s,;|•☐□○-]+true)[\s.?!]*$/i.test(question);
 }
